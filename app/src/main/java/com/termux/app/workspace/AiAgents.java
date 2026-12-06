@@ -23,17 +23,14 @@ public final class AiAgents {
     static File socket(File files,WorkspaceStore.Session s) {String run=s.aiSocketId.isEmpty()?s.id:s.aiSocketId;java.util.UUID.fromString(run);return new File(directory(files),run+".sock");}
     /** Capture before scheduling so a later launch cannot retarget an old action. */
     static WorkspaceStore.Session snapshot(WorkspaceStore.Session p){WorkspaceStore.Session s=p.copy();s.id=p.id;s.handle=p.handle;s.aiSocketId=p.aiSocketId;s.aiThread=p.aiThread;s.aiSavedThread=p.aiSavedThread;return s;}
-    private static void protect(File f) throws IOException {
-        if(!f.setReadable(false,false)||!f.setWritable(false,false)||!f.setExecutable(false,false)||!f.setReadable(true,true)||!f.setWritable(true,true)||(f.isDirectory()&&!f.setExecutable(true,true)))throw new IOException("Cannot protect AI controls");
-    }
     public static void prepare(Context context) throws IOException {
-        File dir=directory(context.getFilesDir());if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cannot create AI controls");protect(dir);
+        File dir=directory(context.getFilesDir());AgentPrivateFiles.directory(dir);
         for(String asset:new String[]{"agent-download.sh","ai-agents-control.js","ai-agents-bootstrap.sh","agent-receipts.cjs","agent-action-preview.cjs","agent-completion-times.cjs","agent-delivery-status.cjs","agent-attachments.cjs","opencode-permissions.cjs","opencode-chat.cjs","opencode-session-settings.cjs"}) {
         File bridge=new File(dir,asset.equals("ai-agents-bootstrap.sh")?"bootstrap-v1.sh":asset.equals("ai-agents-control.js")?"bridge-v1.js":asset);
         if(asset.endsWith(".bundle")&&bridge.isFile()&&bridge.length()>0)continue;
         File temporary=File.createTempFile("bridge-",".tmp",dir);
         try(InputStream in=context.getAssets().open(asset);OutputStream out=new FileOutputStream(temporary)) {byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);}
-        protect(temporary);if(!temporary.renameTo(bridge)){temporary.delete();throw new IOException("Cannot replace AI bridge");}
+        AgentPrivateFiles.protect(temporary);if(!temporary.renameTo(bridge)){temporary.delete();throw new IOException("Cannot replace AI bridge");}
         }
     }
     static String command(File files,WorkspaceStore.Session s) {

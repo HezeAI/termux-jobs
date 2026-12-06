@@ -49,8 +49,8 @@ final class AgentInstructions {
     static void prepare(Context context)throws IOException{
         File root=CodexSessionShell.socketDirectory(context.getFilesDir());
         File folder=directory(context.getFilesDir());
-        if(Files.isSymbolicLink(root.toPath())||Files.isSymbolicLink(folder.toPath()))throw new IOException("UNSAFE_DIRECTORY");
-        if(!folder.isDirectory()&&!folder.mkdirs())throw new IOException("PRIVATE_STORAGE");
+        AgentPrivateFiles.directory(root);
+        AgentPrivateFiles.directory(folder);
         for(String name:new String[]{"agent-skills.py","agent-instructions.py",AgentPreparation.CLI_RESOLVER,template("codex"),template("claude"),template("gemini")}){
             File file=new File(folder,name);if(Files.isSymbolicLink(file.toPath()))throw new IOException("UNSAFE_FILE");
             // Versioned assets are immutable to already running helpers.
@@ -60,8 +60,7 @@ final class AgentInstructions {
                 try(InputStream in=context.getAssets().open(name);FileOutputStream out=new FileOutputStream(tmp)){
                     byte[] data=new byte[8192];int n;while((n=in.read(data))!=-1)out.write(data,0,n);out.getFD().sync();
                 }
-                tmp.setReadable(false,false);tmp.setWritable(false,false);
-                if(!tmp.setReadable(true,true)||!tmp.setWritable(true,true))throw new IOException("PRIVATE_STORAGE");
+                AgentPrivateFiles.protect(tmp);
                 Files.move(tmp.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE);
             }finally{tmp.delete();}
         }

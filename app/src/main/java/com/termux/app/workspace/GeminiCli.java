@@ -29,8 +29,7 @@ final class GeminiCli {
     }
     static void prepare(Context context,WorkspaceStore.Session profile) throws IOException {
         File dir=directory(context.getFilesDir());
-        if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cannot create Gemini controls");
-        protect(dir);
+        AgentPrivateFiles.directory(dir);
         String[] assets=antigravity(profile)?new String[]{"agy-chat.cjs","agent-delivery-status.cjs","agent-completion-times.cjs","agent-receipts.cjs"}:new String[]{"agent-download.sh","gemini-bootstrap.sh","gemini-control.js","gemini-live.cjs","gemini-thinking.cjs","gemini-live-loader.mjs","gemini-chat.cjs","agent-receipts.cjs","agent-action-preview.cjs","agent-completion-times.cjs","agent-context.cjs","agent-delivery-status.cjs","agent-attachments.cjs"};
         for(String asset:assets) {
             File temporary=File.createTempFile("gemini-",".tmp",dir);
@@ -38,14 +37,10 @@ final class GeminiCli {
                 try(InputStream in=context.getAssets().open(asset);OutputStream out=new FileOutputStream(temporary)) {
                     byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
                 }
-                protect(temporary);
+                AgentPrivateFiles.protect(temporary);
                 if(!temporary.renameTo(new File(dir,asset.equals("gemini-control.js")?"gemini-control-v2.js":asset)))throw new IOException("Cannot replace Gemini controls");
             } finally {temporary.delete();}
         }
-    }
-    private static void protect(File f) throws IOException {
-        if(!f.setReadable(false,false)||!f.setWritable(false,false)||!f.setExecutable(false,false)
-            ||!f.setReadable(true,true)||!f.setWritable(true,true)||(f.isDirectory()&&!f.setExecutable(true,true)))throw new IOException("Cannot protect Gemini controls");
     }
     static String command(File files,WorkspaceStore.Session s) {
         if(!java.util.Arrays.asList("default","auto_edit","plan").contains(s.geminiMode))throw new IllegalArgumentException(WorkspaceText.tr("Выбранный режим разрешений не поддерживается. Запуск остановлен; полный доступ не включён."));

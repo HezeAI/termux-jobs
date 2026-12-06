@@ -22,22 +22,17 @@ final class ClaudeCode {
     }
     static void prepare(Context context) throws IOException {
         File dir=directory(context.getFilesDir());
-        if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cannot create Claude controls");
-        protect(dir);
+        AgentPrivateFiles.directory(dir);
         for(String asset:new String[]{"agent-download.sh",AgentPreparation.CLI_RESOLVER,"claude-bootstrap.sh","claude-control.js","claude-control-v2.js","claude-chat.cjs","claude-permissions.cjs","claude-history.cjs","claude-subagents.cjs","claude-subscription.cjs","claude-native-hook.cjs","agent-receipts.cjs","agent-action-preview.cjs","agent-completion-times.cjs","agent-context.cjs","agent-delivery-status.cjs","agent-attachments.cjs"}) {
             File temporary=File.createTempFile("claude-",".tmp",dir);
             try {
                 try(InputStream in=context.getAssets().open(asset);OutputStream out=new FileOutputStream(temporary)) {
                     byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
                 }
-                protect(temporary);
+                AgentPrivateFiles.protect(temporary);
                 if(!temporary.renameTo(new File(dir,asset)))throw new IOException("Cannot replace Claude controls");
             } finally {temporary.delete();}
         }
-    }
-    private static void protect(File f) throws IOException {
-        if(!f.setReadable(false,false)||!f.setWritable(false,false)||!f.setExecutable(false,false)
-            ||!f.setReadable(true,true)||!f.setWritable(true,true)||(f.isDirectory()&&!f.setExecutable(true,true)))throw new IOException("Cannot protect Claude controls");
     }
     static String command(File files,WorkspaceStore.Session s) {
         if(!ClaudePermissions.valid(s.claudeMode))throw new IllegalArgumentException(WorkspaceText.tr("Выбранный режим разрешений не поддерживается. Запуск остановлен; полный доступ не включён."));

@@ -32,9 +32,7 @@ public final class CodexSessionShell {
     public static String command(File files, WorkspaceStore.Session s) throws IOException {
         sandbox(s.codexAccess);
         File controls = socketDirectory(files);
-        if (!controls.isDirectory() && !controls.mkdirs()) throw new IOException("Cannot create Codex control directory");
-        if (!controls.setReadable(false, false) || !controls.setWritable(false, false) || !controls.setExecutable(false, false)
-            || !controls.setReadable(true, true) || !controls.setWritable(true, true) || !controls.setExecutable(true, true)) throw new IOException("Cannot protect control directory");
+        AgentPrivateFiles.directory(controls);
         String host = socket(files, s).getAbsolutePath();
         if (host.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 100) throw new IOException("Codex socket path too long");
         String endpoint = AgentEnvironments.ubuntu(s.codexEnvironment) ? "/tmp/termux-jobs-codex/" + socket(files, s).getName() : host;
@@ -57,11 +55,11 @@ public final class CodexSessionShell {
     }
     public static synchronized void prepareBridge(android.content.Context context) throws IOException {
         AgentInstructions.prepare(context);
-        File directory = socketDirectory(context.getFilesDir()); if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cannot create controls");
+        File directory = socketDirectory(context.getFilesDir());
         File launcher = new File(directory,"codex-launch-v4.cjs");
         if(!launcher.isFile()){
             File temp=File.createTempFile("codex-launch-",".tmp",directory);
-            try{try(java.io.InputStream in=context.getAssets().open("codex-launch.cjs");java.io.OutputStream out=new java.io.FileOutputStream(temp)){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);}CodexChatControl.protect(temp);if(!temp.renameTo(launcher))throw new IOException("Cannot publish Codex launcher");}finally{temp.delete();}
+            try{try(java.io.InputStream in=context.getAssets().open("codex-launch.cjs");java.io.OutputStream out=new java.io.FileOutputStream(temp)){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);}AgentPrivateFiles.protect(temp);if(!temp.renameTo(launcher))throw new IOException("Cannot publish Codex launcher");}finally{temp.delete();}
         }
         File bridge = new File(directory, "bridge-v0.2.22.js");
         if (bridge.isFile()) return;
@@ -70,7 +68,7 @@ public final class CodexSessionShell {
             try (java.io.InputStream in = context.getAssets().open("codex-control.js"); java.io.FileOutputStream out = new java.io.FileOutputStream(temporary)) {
                 byte[] bytes = new byte[8192]; int count; while ((count = in.read(bytes)) != -1) out.write(bytes, 0, count);
             }
-            if(!temporary.setReadable(false,false)||!temporary.setWritable(false,false)||!temporary.setReadable(true,true)||!temporary.setWritable(true,true))throw new IOException("Cannot protect Codex helper");
+            AgentPrivateFiles.protect(temporary);
             if(!temporary.renameTo(bridge))throw new IOException("Cannot publish Codex helper");
         } finally {temporary.delete();}
     }
