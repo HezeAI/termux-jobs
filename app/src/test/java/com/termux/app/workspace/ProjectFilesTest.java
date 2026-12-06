@@ -30,7 +30,7 @@ public class ProjectFilesTest {
     }
     @Test public void filterKeepsFoldersAndSelectsTypes() {
         ProjectFiles.Entry folder=new ProjectFiles.Entry("/root","src",true,0),apk=new ProjectFiles.Entry("/root","app.apk",false,20),log=new ProjectFiles.Entry("/root","build.log",false,5);
-        assertTrue(ProjectFiles.visible(folder,"APK"));assertTrue(ProjectFiles.visible(apk,"APK"));assertFalse(ProjectFiles.visible(log,"APK"));assertTrue(ProjectFiles.visible(log,"Текст"));assertFalse(ProjectFiles.visible(apk,"Текст"));
+        assertTrue(ProjectFiles.visible(folder,"APK"));assertTrue(ProjectFiles.visible(apk,"APK"));assertFalse(ProjectFiles.visible(log,"APK"));String textFilter=WorkspaceText.tr("Текст");assertTrue(ProjectFiles.visible(log,textFilter));assertFalse(ProjectFiles.visible(apk,textFilter));
     }
     @Test public void environmentCommandsUseSeparateTransportAndQuoteUntrustedArguments() {
         WorkspaceStore.Session s=new WorkspaceStore.Session();s.environment="codex";s.codexEnvironment="ubuntu";

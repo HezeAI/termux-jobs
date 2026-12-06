@@ -162,6 +162,16 @@ jobs:
           PYTHON
       - name: Unit tests
         run: |
+          # The saved-chat fixtures exercise the real Ubuntu launch directory
+          # check; the ephemeral Linux runner has no Android app home by default.
+          fixture_dir=/data/data/com.termux/files/home
+          if [ -e "$fixture_dir" ] || [ -L "$fixture_dir" ]; then
+            echo "Refusing to alter an existing Android home: $fixture_dir" >&2
+            exit 1
+          fi
+          sudo mkdir -p "$fixture_dir"
+          sudo chown "$(id -u):$(id -g)" "$fixture_dir"
+          test -d "$fixture_dir" && test -x "$fixture_dir"
           source scripts/build-env.sh
           # Same suites as check.sh plus the X11 module. Keep Unix socket fixture
           # paths below sockaddr_un's limit. Use a real task-local directory:

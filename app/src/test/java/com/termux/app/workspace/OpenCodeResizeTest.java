@@ -25,7 +25,7 @@ public class OpenCodeResizeTest {
         static final List<int[]> writes=new ArrayList<>();static int creates;
         @Implementation public static void __staticInitializer__(){}
         @Implementation public static void setPtyWindowSize(int fd,int rows,int columns,int width,int height){writes.add(new int[]{fd,rows,columns});}
-        @Implementation public static int createSubprocess(String cmd,String cwd,String[] args,String[] env,int[] pid,int rows,int cols,int width,int height){creates++;throw new NoProcessStarted();}
+        @Implementation public static int createSubprocess(String cmd,String cwd,String[] args,String[] env,long[] identity,int rows,int cols,int width,int height){creates++;throw new NoProcessStarted();}
     }
     static class NoProcessStarted extends RuntimeException {}
     private ActivityController<Activity> activity;
