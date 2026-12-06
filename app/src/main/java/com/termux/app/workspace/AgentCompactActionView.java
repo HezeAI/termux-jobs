@@ -41,6 +41,20 @@ final class AgentCompactActionView extends LinearLayout {
         setContentDescription(description);item.setContentDescription(description);
     }
 
+    void updateReasoning(JSONObject next) {
+        row = next;
+        title = AgentTimelineSummary.shortText(row.optString("body").trim(), 300);
+        String label = owner.tr("Рассуждение", "Thinking");
+        if (title.isEmpty()) title = label;
+        if (row.optBoolean("more") && !title.endsWith("…")) title += "…";
+        item.update(title, "", "", 0xfff0f0ee);
+        item.title.actionTile(com.termux.R.drawable.sidebar_phosphor_brain, 0xffb5c2d0, 0xff282d32);
+        refreshRunning();
+        String description = label + ". " + title;
+        setContentDescription(description);
+        item.setContentDescription(description);
+    }
+
     /** Display only: leave arguments and the event used by details/history untouched. */
     static String commandCaption(String command){
         int start=0;

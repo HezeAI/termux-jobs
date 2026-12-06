@@ -30,6 +30,21 @@ public class AgentTimelineSummaryTest {
  @Test public void longCommandsAreBoundedButDetailsRetainOriginal()throws Exception{
   String command="git diff --stat\n"+String.join("",Collections.nCopies(80,"long argument "));JSONObject row=row("long","running").put("command",command).put("body",command+"\noriginal output");view.rows(Collections.singletonList(row),false);AgentCompactActionView compact=card(0);assertTrue(compact.item.title.getText().length()<400);compact.performClick();assertSame(row,opened.get());assertEquals(command,opened.get().getString("command"));row.put("status","completed").put("exitCode",0);view.rows(Collections.singletonList(row),false);assertSame(compact,card(0));assertTrue(compact.item.title.getText().toString().startsWith("✓"));
  }
+ @Test public void reasoningUsesOneLineActionPreviewAndOpensOriginalText() throws Exception {
+  String thought = "Checking the release\n" + String.join("", Collections.nCopies(80, "additional detail "));
+  JSONObject event = new JSONObject().put("key", "thought").put("kind", "reasoning").put("body", thought);
+  view.rows(Collections.singletonList(event), false);
+  AgentCompactActionView compact = card(0);
+  TextView title = compact.item.title;
+  assertTrue(title.getText().toString().startsWith("Checking the release "));
+  assertTrue(title.getText().toString().endsWith("…"));
+  assertEquals(1, title.getMaxLines());
+  assertEquals(android.text.TextUtils.TruncateAt.END, title.getEllipsize());
+  assertNotNull(title.getCompoundDrawablesRelative()[0]);
+  compact.item.performClick();
+  assertSame(event, opened.get());
+  assertEquals(thought, opened.get().getString("body"));
+ }
  @Test public void imageExpansionUsesTheBoundedChatCacheAndNeverAnotherChat()throws Exception{
   JSONObject image=row("image","completed").put("actionPreview",new JSONObject().put("kind","image").put("image",new JSONObject().put("path","/project/image.png").put("type","image")));
   view.rows(Collections.singletonList(image),false);AgentImageActionView compact=(AgentImageActionView)view.timeline.getChildAt(1);compact.heading.performClick();assertEquals(View.VISIBLE,compact.image.getVisibility());AgentChatCache.State saved=new AgentChatCache.State();saved.rows.put("image",image);saved.timelineExpansion.putAll(view.timelineExpansion);AgentChatCache cache=new AgentChatCache();cache.put("chat-A",saved);view.clear();view.rows(Collections.singletonList(image),false);assertEquals(View.GONE,((AgentImageActionView)view.timeline.getChildAt(1)).image.getVisibility());assertNull(cache.take("chat-B"));saved=cache.take("chat-A");view.clear();view.timelineExpansion.putAll(saved.timelineExpansion);view.rows(new ArrayList<>(saved.rows.values()),false);assertEquals(View.VISIBLE,((AgentImageActionView)view.timeline.getChildAt(1)).image.getVisibility());

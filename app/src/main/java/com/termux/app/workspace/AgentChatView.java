@@ -330,10 +330,14 @@ final class AgentChatView extends LinearLayout {
                 if(!signature.equals(values.get(key))){changed=true;AgentChatScale.prepare(caption);values.put(key,signature);caption.setText(AgentMessageTime.caption(getContext(),r.optJSONObject("requestSummary")));caption.setTextColor(WorkspaceDialogs.MUTED);caption.setGravity(Gravity.END);caption.setSingleLine(false);caption.setTag("completion-"+r.optString("message"));caption.setContentDescription(tr("Ответ завершён: ","Response completed: ")+AgentMessageTime.full(getContext(),r.optJSONObject("requestSummary").optLong("completedAt")));caption.setOnClickListener(v->open.accept(r));LayoutParams lp=new LayoutParams(-1,-2);lp.setMargins(0,0,0,dp(6));caption.setLayoutParams(lp);}
                 views.put(key,caption);if(caption.getParent()==null){changed=true;timeline.addView(caption,index);}else if(timeline.indexOfChild(caption)!=index){changed=true;((AgentTimelineLayout)timeline).move(caption,index);}index++;continue;
             }
-            if(codexActions&&r.optString("kind").equals("tool")){
+            boolean reasoning = arrivalType.equals("reasoning");
+            if(reasoning || codexActions && arrivalType.equals("tool")){
                 View existing=views.get(key),card;
                 String type=r.optString("toolType");
-                if(CodexActionTimeline.image(r)){
+                if(reasoning){
+                    AgentCompactActionView compact=existing instanceof AgentCompactActionView?(AgentCompactActionView)existing:new AgentCompactActionView(this);
+                    if(!value.equals(values.get(key)))compact.updateReasoning(r);card=compact;
+                }else if(CodexActionTimeline.image(r)){
                     AgentImageActionView image=existing instanceof AgentImageActionView?(AgentImageActionView)existing:new AgentImageActionView(this);
                     if(!value.equals(values.get(key)))image.update(r);card=image;
                 }else if(AgentTimelineRows.web(r)){
@@ -412,8 +416,8 @@ final class AgentChatView extends LinearLayout {
             View previous=views.get(key);if(previous!=null&&!(previous instanceof TextView)){timeline.removeView(previous);views.remove(key);values.remove(key);}
             TextView t=(TextView)views.get(key);
             if(t==null){t=label("",14);views.put(key,t);}((AgentLinkTextView)t).smoothSize(this,animate||landings.containsKey(t));
-            if(!value.equals(values.get(key))){changed=true;values.put(key,value);AgentChatScale.prepare(t);String kind=r.optString("kind");boolean error=kind.equals("error");boolean chip=kind.equals("reasoning")||kind.equals("tool")||kind.equals("receipt");
-                String caption=kind.equals("reasoning")?tr("Рассуждение ▾","Thinking ▾"):kind.equals("receipt")?receiptTitle(r):(codexActions?CodexActionLabels.title(r,WorkspaceLanguage.code(getContext()).equals("ru")):r.optString("title"))+" ▾";
+            if(!value.equals(values.get(key))){changed=true;values.put(key,value);AgentChatScale.prepare(t);String kind=r.optString("kind");boolean error=kind.equals("error");boolean chip=kind.equals("tool")||kind.equals("receipt");
+                String caption=kind.equals("receipt")?receiptTitle(r):(codexActions?CodexActionLabels.title(r,WorkspaceLanguage.code(getContext()).equals("ru")):r.optString("title"))+" ▾";
                 String body=r.optString("actionOutcome").equals("user_declined")?tr("Действие отклонено","Action declined"):r.optString("body");if(r.optBoolean("queued"))body=tr("В очереди · ","Queued · ")+body;else if(r.optString("delivery").equals("cancelled"))body=tr("Отменено · ","Cancelled · ")+body;else if(java.util.Arrays.asList("refused","discarded").contains(r.optString("delivery")))body=tr("Отклонено CLI · ","Rejected by CLI · ")+body;else if(java.util.Arrays.asList("started","current","completed").contains(r.optString("delivery")))body=tr("Принято CLI · ","Accepted by CLI · ")+body;String shown=AgentChatErrors.nativeDiagnosticHint(body)?tr("Подробности доступны по нажатию на сообщение об ошибке.","Tap the error message for details."):body;
                 t.setText(error?tr("Ошибка · ","Error · ")+assistant+"\n"+AgentChatErrors.explain(body,WorkspaceLanguage.code(getContext()).equals("ru"))+tr("\nПодробности ▾","\nDetails ▾"):chip?caption:shown+(r.optBoolean("more")?tr("\nНажмите для полного текста…","\nTap for full text…"):""));
                 t.setTextIsSelectable(!chip&&!error);
