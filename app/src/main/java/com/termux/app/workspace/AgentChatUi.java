@@ -487,6 +487,7 @@ final class AgentChatUi {
         if(!reasoning)details.getWindow().setLayout(-1,Math.round(activity.getResources().getDisplayMetrics().heightPixels*.72f));
         if(reasoning){thinkingBody=body;thinkingScroll=scroll;thinkingKey=row.optString("key");}
         final AlertDialog dialog=details;final int[] offset={0};final int g=generation;final WorkspaceStore.Session p=snapshot();
+        final String[] requestedThinkingState={null};
         if(reasoning){
             final String session=nativeSession, message=row.optString("message"), part=row.optString("part"), rowKey=row.optString("key");
             thinkingMoreUpdate=()->{
@@ -494,16 +495,25 @@ final class AgentChatUi {
                 if(closed||g!=generation||details!=dialog||!dialog.isShowing()||!selected()
                     ||!nativeSession.equals(session)||currentRow==null||!currentRow.optString("kind").equals("reasoning")
                     ||!currentRow.optString("message").equals(message)||!currentRow.optString("part").equals(part))return;
-                if(currentRow.optBoolean("more")&&next.getVisibility()==View.GONE
-                    &&currentRow.optLong("bodyLength",(long)currentRow.optString("body").length()+1)>body.length()){
-                    offset[0]=0;
-                    next.setText(tr("Загрузить полный текст","Load full text"));
-                    next.setVisibility(View.VISIBLE);
-                }
+                if(!currentRow.optBoolean("more")||next.getVisibility()!=View.GONE
+                    ||thinkingSnapshot(currentRow).equals(requestedThinkingState[0]))return;
+                String prefix=currentRow.optString("body");
+                long length=currentRow.optLong("bodyLength",(long)prefix.length()+1);
+                boolean samePrefix=prefix.length()<=body.length()
+                    &&android.text.TextUtils.regionMatches(body.getText(),0,prefix,0,prefix.length());
+                if(length==body.length()&&samePrefix)return;
+                offset[0]=0;
+                next.setText(tr("Загрузить полный текст","Load full text"));
+                next.setVisibility(View.VISIBLE);
             };
         }
-        Runnable[] page=new Runnable[1];page[0]=()->{next.setEnabled(false);JSONObject q=op("chat-detail");try{if(p.geminiAgent||p.claudeAgent||p.environment.equals("codex")||p.aiAgent.equals("opencode"))q.put("session",nativeSession);q.put("message",row.optString("message")).put("part",row.optString("part")).put("offset",offset[0]);}catch(JSONException ignored){}
+        Runnable[] page=new Runnable[1];page[0]=()->{
+            if(reasoning){JSONObject latest=rows.get(thinkingKey);requestedThinkingState[0]=thinkingSnapshot(latest==null?row:latest);}
+            next.setEnabled(false);JSONObject q=op("chat-detail");try{if(p.geminiAgent||p.claudeAgent||p.environment.equals("codex")||p.aiAgent.equals("opencode"))q.put("session",nativeSession);q.put("message",row.optString("message")).put("part",row.optString("part")).put("offset",offset[0]);}catch(JSONException ignored){}
             reads.execute(()->{JSONObject r=null;try{r=transport.request(p,q);}catch(Exception ignored){}final JSONObject result=r;handler.post(()->{if(closed||g!=generation||!dialog.isShowing())return;next.setEnabled(true);if(result==null||!result.optBoolean("ok")){next.setVisibility(View.VISIBLE);next.setText(tr("Повторить загрузку","Retry loading"));return;}if(offset[0]==0)body.setText((row.optString("kind").equals("receipt")?tr("Разрешение не означает успешного выполнения.\n\n","Permission does not mean successful execution.\n\n"):"")+result.optString("body"));else body.append(result.optString("body"));if(markdownBody!=null)markdownBody.update(name(),body.getText().toString(),null);offset[0]=result.isNull("next")?-1:result.optInt("next",-1);next.setVisibility(offset[0]<0?View.GONE:View.VISIBLE);next.setText(tr("Далее","More"));if(reasoning&&thinkingMoreUpdate!=null)thinkingMoreUpdate.run();});});};next.setOnClickListener(v->page[0].run());if(!reasoning||row.optBoolean("more"))page[0].run();
+    }
+    private static String thinkingSnapshot(JSONObject row){
+        return row.optString("bodyLength")+":"+row.optString("body");
     }
     private JSONObject detailRequest(WorkspaceStore.Session p,JSONObject row,int offset,String session){
         JSONObject q=op("chat-detail");try{if(p.geminiAgent||p.claudeAgent||p.environment.equals("codex")||p.aiAgent.equals("opencode"))q.put("session",session);q.put("message",row.optString("message")).put("part",row.optString("part")).put("offset",offset);if(p.environment.equals("codex")&&AgentSubagentPresentation.matches(row))q.put("subagent",true);}catch(JSONException impossible){throw new IllegalStateException(impossible);}return q;

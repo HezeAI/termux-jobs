@@ -29,7 +29,7 @@ public class AgentChatUiTest {
  private void drain()throws Exception{Thread.sleep(30);Shadows.shadowOf(Looper.getMainLooper()).idle();}
  @Test public void openReasoningOffersPagerWhenLiveRowBecomesTruncatedEvenDuringSelection()throws Exception{
   TermuxActivity a=activity();WorkspaceStore.Session p=profile();AtomicInteger reads=new AtomicInteger();
-  AgentChatUi ui=new AgentChatUi(a,()->p,()->true,(owner,q)->{if(q.optString("op").equals("chat-detail")){String full=reads.incrementAndGet()==1?"complete reasoning":"complete reasoning with more";return new JSONObject().put("ok",true).put("body",full).put("next",JSONObject.NULL);}return result().put("session",p.aiThread).put("connected",true);});
+  AgentChatUi ui=new AgentChatUi(a,()->p,()->true,(owner,q)->{if(q.optString("op").equals("chat-detail")){int call=reads.incrementAndGet();String full=call==1?"complete reasoning":call==2?"complete reasoning with more":"different thought, same size";return new JSONObject().put("ok",true).put("body",full).put("next",JSONObject.NULL);}return result().put("session",p.aiThread).put("connected",true);});
   try{
    ui.sync();for(int i=0;i<30&&!ui.showing();i++)drain();assertTrue(ui.showing());
    JSONObject row=new JSONObject().put("key","thought").put("kind","reasoning").put("message","m").put("part","reasoning").put("body","short thought").put("more",false);
@@ -37,7 +37,7 @@ public class AgentChatUiTest {
    android.widget.TextView body=org.robolectric.util.ReflectionHelpers.getField(ui,"thinkingBody");android.widget.ScrollView scroll=org.robolectric.util.ReflectionHelpers.getField(ui,"thinkingScroll");
    android.widget.TextView more=(android.widget.TextView)((android.view.ViewGroup)scroll.getParent()).getChildAt(1);assertEquals(android.view.View.GONE,more.getVisibility());
    android.text.Selection.setSelection((android.text.Spannable)body.getText(),0,3);
-   java.util.Map<String,JSONObject> rows=org.robolectric.util.ReflectionHelpers.getField(ui,"rows");rows.put("thought",new JSONObject(row.toString()).put("more",true).put("body","truncated preview").put("bodyLength","complete reasoning".length()));
+   java.util.Map<String,JSONObject> rows=org.robolectric.util.ReflectionHelpers.getField(ui,"rows");rows.put("thought",new JSONObject(row.toString()).put("more",true).put("body","complete").put("bodyLength","complete reasoning".length()));
    java.lang.reflect.Method refresh=AgentChatUi.class.getDeclaredMethod("refreshThinkingDetails");refresh.setAccessible(true);refresh.invoke(ui);
    assertEquals(android.view.View.VISIBLE,more.getVisibility());assertEquals("short thought",body.getText().toString());assertEquals(0,body.getSelectionStart());assertEquals(3,body.getSelectionEnd());
    more.performClick();for(int i=0;i<30&&reads.get()==0;i++)drain();for(int i=0;i<30&&more.getVisibility()!=android.view.View.GONE;i++)drain();assertEquals(1,reads.get());assertEquals(android.view.View.GONE,more.getVisibility());
@@ -46,6 +46,10 @@ public class AgentChatUiTest {
    refresh.invoke(ui);assertEquals("new content should be available even when both snapshots are truncated",android.view.View.VISIBLE,more.getVisibility());
    more.performClick();for(int i=0;i<30&&more.getVisibility()!=android.view.View.GONE;i++)drain();
    assertEquals(2,reads.get());assertEquals("complete reasoning with more",body.getText().toString());
+   rows.get("thought").put("body","different");
+   refresh.invoke(ui);assertEquals("a different truncated prefix should be available at the same full length",android.view.View.VISIBLE,more.getVisibility());
+   more.performClick();for(int i=0;i<30&&more.getVisibility()!=android.view.View.GONE;i++)drain();
+   assertEquals(3,reads.get());assertEquals("different thought, same size",body.getText().toString());
    org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().dismiss();refresh.invoke(ui);assertEquals(android.view.View.GONE,more.getVisibility());
   }finally{ui.close();}
  }
