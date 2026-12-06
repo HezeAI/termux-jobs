@@ -62,7 +62,7 @@ final class ChatAttachments {
     private static JSONObject finish(Context c,File root,WorkspaceStore.Session destination,String name,String kind,String id,File file,boolean gallery)throws Exception{
         requireSize(kind,file.length());
         File dir=file.getParentFile();
-            CodexChatControl.protect(file);
+            AgentPrivateFiles.protect(file);
             JSONObject a=new JSONObject().put("id",id).put("name",name).put("type",kind).put("path",guest(root,file).replace(GUEST,prefix(destination))).put("bytes",file.length());
             if(kind.equals("image")){try{checkImage(file);}catch(IOException e){
                 if(!"IMAGE_DECODER_UNAVAILABLE".equals(e.getMessage()))throw e;
@@ -72,7 +72,7 @@ final class ChatAttachments {
             if(kind.equals("video")){video(root,file,a);JSONArray frames=a.getJSONArray("frames");for(int i=0;i<frames.length();i++){JSONObject frame=frames.getJSONObject(i);frame.put("path",frame.getString("path").replace(GUEST,prefix(destination)));}}
             if(kind.equals("image")&&(gallery||!file.getName().matches("(?i).*\\.(png|jpe?g|webp|gif)$")||!prefix(destination).equals(GUEST)||file.length()>20L*1024*1024)){
                 Bitmap decoded=bitmap(file,1280),model=Bitmap.createBitmap(decoded.getWidth(),decoded.getHeight(),Bitmap.Config.RGB_565);Canvas canvas=new Canvas(model);canvas.drawColor(Color.WHITE);canvas.drawBitmap(decoded,0,0,null);File prepared=new File(dir,"model.jpg");
-                try(OutputStream out=new FileOutputStream(prepared)){if(!model.compress(Bitmap.CompressFormat.JPEG,85,out))throw new IOException("INVALID_IMAGE");}finally{decoded.recycle();model.recycle();}CodexChatControl.protect(prepared);a.put("modelPath",guest(root,prepared).replace(GUEST,prefix(destination)));
+                try(OutputStream out=new FileOutputStream(prepared)){if(!model.compress(Bitmap.CompressFormat.JPEG,85,out))throw new IOException("INVALID_IMAGE");}finally{decoded.recycle();model.recycle();}AgentPrivateFiles.protect(prepared);a.put("modelPath",guest(root,prepared).replace(GUEST,prefix(destination)));
             }
             try(FileOutputStream out=new FileOutputStream(new File(dir,"attachment.json"))){out.write(a.toString().getBytes(StandardCharsets.UTF_8));}
             return a;
@@ -129,7 +129,7 @@ final class ChatAttachments {
                 if(b==null)throw new IOException("INVALID_VIDEO");
                 if(Math.max(b.getWidth(),b.getHeight())>1280){Bitmap small=Bitmap.createScaledBitmap(b,tw,th,true);if(small!=b)b.recycle();b=small;}
                 File frame=new File(file.getParentFile(),"frame-"+i+".jpg");try(OutputStream out=new FileOutputStream(frame)){if(!b.compress(Bitmap.CompressFormat.JPEG,85,out))throw new IOException("INVALID_VIDEO");}finally{b.recycle();}
-                CodexChatControl.protect(frame);frames.put(new JSONObject().put("path",guest(root,frame)).put("timeMs",ms));
+                AgentPrivateFiles.protect(frame);frames.put(new JSONObject().put("path",guest(root,frame)).put("timeMs",ms));
             }
             a.put("durationMs",duration).put("frames",frames);
         }finally{r.release();}
