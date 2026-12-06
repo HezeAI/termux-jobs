@@ -40,7 +40,7 @@ final class AgentChatUi {
     private JSONObject requestTiming;
     private String stopToken="",confirmedStopToken="",confirmedStopOwner="";
     private String vertexPrompted="";
-    private TextView thinkingBody;private ScrollView thinkingScroll;private String thinkingKey="";
+    private TextView thinkingBody;private ScrollView thinkingScroll;private String thinkingKey="";private Runnable thinkingMoreUpdate;
     private volatile AgentActionDetailsView actionDetails;
     private boolean actionLiveLoading,actionManual;
     private String actionLiveStamp="";
@@ -348,9 +348,15 @@ final class AgentChatUi {
                 mergeHistoryRows(r,false,p);connectionState(r);view.liveRows(new ArrayList<>(rows.values()),!older.isEmpty(),busy);requests(r.optJSONObject("permission"),r.optJSONArray("forms"),r.optBoolean("needsTerminal"),r.optString("questionSupport"));if(p.environment.equals("codex")&&codexLoginTerminal&&!codexAuthRequired&&connected&&terminal!=null)terminal.dismissImmediately();
                 notifyProjectFilesIfChanged();
                 refreshActionDetails();
-                JSONObject thought=rows.get(thinkingKey);if(details!=null&&details.isShowing()&&thinkingBody!=null&&thought!=null&&!thought.optBoolean("more")&&thinkingBody.getSelectionStart()==thinkingBody.getSelectionEnd()&&!thinkingBody.getText().toString().equals(thought.optString("body"))){boolean bottom=thinkingBody.getHeight()-thinkingScroll.getHeight()-thinkingScroll.getScrollY()<view.dp(48);thinkingBody.setText(thought.optString("body"));if(bottom){ScrollView held=thinkingScroll;held.post(()->held.fullScroll(View.FOCUS_DOWN));}}
+                refreshThinkingDetails();
                 }finally{if(!closed&&g==generation&&olderQueued){olderQueued=false;if(selected()&&!older.isEmpty())load(true);else view.olderState(false,null);}}
             });});
+    }
+    private void refreshThinkingDetails(){
+        JSONObject thought=rows.get(thinkingKey);
+        if(closed||!selected()||details==null||!details.isShowing()||thinkingBody==null||thought==null)return;
+        if(thinkingMoreUpdate!=null)thinkingMoreUpdate.run();
+        if(!thought.optBoolean("more")&&thinkingBody.getSelectionStart()==thinkingBody.getSelectionEnd()&&!thinkingBody.getText().toString().equals(thought.optString("body"))){boolean bottom=thinkingBody.getHeight()-thinkingScroll.getHeight()-thinkingScroll.getScrollY()<view.dp(48);thinkingBody.setText(thought.optString("body"));if(bottom){ScrollView held=thinkingScroll;held.post(()->held.fullScroll(View.FOCUS_DOWN));}}
     }
     private void modelConnectionView(){
         String label=AgentModelConnection.label(modelConnection,WorkspaceLanguage.code(activity).equals("ru"));view.status.setText(label);view.status.setVisibility(label.isEmpty()?View.GONE:View.VISIBLE);view.updateHeaderInset();
@@ -465,7 +471,7 @@ final class AgentChatUi {
 
         boolean compactContext=(row.optString("toolType").equals("contextCompaction")||row.optString("part").equals("context"))&&!row.optBoolean("more");
         if(row.optString("kind").equals("tool")){actionDetails(row);return;}
-        if(!selected())return;if(row.optString("kind").equals("attachment")&&row.optJSONObject("attachment")!=null){attachments.open(row.optJSONObject("attachment"));return;}if(details!=null)details.dismiss();thinkingBody=null;thinkingScroll=null;thinkingKey="";LinearLayout box=new LinearLayout(activity);box.setOrientation(LinearLayout.VERTICAL);TextView body=view.label(row.optString("body"),14);body.setTextIsSelectable(true);if(compactContext){
+        if(!selected())return;if(row.optString("kind").equals("attachment")&&row.optJSONObject("attachment")!=null){attachments.open(row.optJSONObject("attachment"));return;}if(details!=null)details.dismiss();thinkingBody=null;thinkingScroll=null;thinkingKey="";thinkingMoreUpdate=null;LinearLayout box=new LinearLayout(activity);box.setOrientation(LinearLayout.VERTICAL);TextView body=view.label(row.optString("body"),14);body.setTextIsSelectable(true);if(compactContext){
             body.setPadding(view.dp(20),view.dp(14),view.dp(20),view.dp(18));
             details=WorkspaceDialogs.builder(activity).setTitle(AgentTimelineSummary.title(row,WorkspaceLanguage.code(activity).equals("ru"))).setView(body).create();details.setCanceledOnTouchOutside(true);details.show();
             int width=Math.min(Math.round(activity.getResources().getDisplayMetrics().widthPixels*.94f),Math.max(view.dp(240),Math.round(body.getPaint().measureText(row.optString("body")))+view.dp(64)));
@@ -475,17 +481,35 @@ final class AgentChatUi {
         boolean reasoning=row.optString("kind").equals("reasoning");
         ScrollView scroll=reasoning?reasoningDetailsScroll(activity):new ScrollView(activity);scroll.addView(markdownBody==null?body:markdownBody);box.addView(scroll,reasoning?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(-1,0,1));
         TextView next=view.pill(tr("Загрузить полный текст","Load full text"),()->{});box.addView(next);next.setVisibility(row.optBoolean("more")?View.VISIBLE:View.GONE);
-        details=WorkspaceDialogs.builder(activity).setTitle(row.optString("kind").equals("reasoning")?tr("Рассуждение","Thinking"):CodexActionLabels.title(row,WorkspaceLanguage.code(activity).equals("ru"))).setView(box).setPositiveButton(tr("Назад","Back"),null).create();details.show();details.getWindow().setLayout(-1,reasoning?android.view.ViewGroup.LayoutParams.WRAP_CONTENT:Math.round(activity.getResources().getDisplayMetrics().heightPixels*.72f));
+        details=WorkspaceDialogs.builder(activity).setTitle(reasoning?tr("Рассуждение","Thinking"):CodexActionLabels.title(row,WorkspaceLanguage.code(activity).equals("ru"))).setView(box).setPositiveButton(tr("Назад","Back"),null).create();
+        if(reasoning)WorkspaceDialogs.centerLibrary(details);
+        details.show();
+        if(!reasoning)details.getWindow().setLayout(-1,Math.round(activity.getResources().getDisplayMetrics().heightPixels*.72f));
         if(reasoning){thinkingBody=body;thinkingScroll=scroll;thinkingKey=row.optString("key");}
         final AlertDialog dialog=details;final int[] offset={0};final int g=generation;final WorkspaceStore.Session p=snapshot();
+        if(reasoning){
+            final String session=nativeSession, message=row.optString("message"), part=row.optString("part"), rowKey=row.optString("key");
+            thinkingMoreUpdate=()->{
+                JSONObject currentRow=rows.get(rowKey);
+                if(closed||g!=generation||details!=dialog||!dialog.isShowing()||!selected()
+                    ||!nativeSession.equals(session)||currentRow==null||!currentRow.optString("kind").equals("reasoning")
+                    ||!currentRow.optString("message").equals(message)||!currentRow.optString("part").equals(part))return;
+                if(currentRow.optBoolean("more")&&next.getVisibility()==View.GONE
+                    &&currentRow.optLong("bodyLength",(long)currentRow.optString("body").length()+1)>body.length()){
+                    offset[0]=0;
+                    next.setText(tr("Загрузить полный текст","Load full text"));
+                    next.setVisibility(View.VISIBLE);
+                }
+            };
+        }
         Runnable[] page=new Runnable[1];page[0]=()->{next.setEnabled(false);JSONObject q=op("chat-detail");try{if(p.geminiAgent||p.claudeAgent||p.environment.equals("codex")||p.aiAgent.equals("opencode"))q.put("session",nativeSession);q.put("message",row.optString("message")).put("part",row.optString("part")).put("offset",offset[0]);}catch(JSONException ignored){}
-            reads.execute(()->{JSONObject r=null;try{r=transport.request(p,q);}catch(Exception ignored){}final JSONObject result=r;handler.post(()->{if(closed||g!=generation||!dialog.isShowing())return;next.setEnabled(true);if(result==null||!result.optBoolean("ok")){next.setVisibility(View.VISIBLE);next.setText(tr("Повторить загрузку","Retry loading"));return;}if(offset[0]==0)body.setText((row.optString("kind").equals("receipt")?tr("Разрешение не означает успешного выполнения.\n\n","Permission does not mean successful execution.\n\n"):"")+result.optString("body"));else body.append(result.optString("body"));if(markdownBody!=null)markdownBody.update(name(),body.getText().toString(),null);offset[0]=result.isNull("next")?-1:result.optInt("next",-1);next.setVisibility(offset[0]<0?View.GONE:View.VISIBLE);next.setText(tr("Далее","More"));});});};next.setOnClickListener(v->page[0].run());if(!reasoning||row.optBoolean("more"))page[0].run();
+            reads.execute(()->{JSONObject r=null;try{r=transport.request(p,q);}catch(Exception ignored){}final JSONObject result=r;handler.post(()->{if(closed||g!=generation||!dialog.isShowing())return;next.setEnabled(true);if(result==null||!result.optBoolean("ok")){next.setVisibility(View.VISIBLE);next.setText(tr("Повторить загрузку","Retry loading"));return;}if(offset[0]==0)body.setText((row.optString("kind").equals("receipt")?tr("Разрешение не означает успешного выполнения.\n\n","Permission does not mean successful execution.\n\n"):"")+result.optString("body"));else body.append(result.optString("body"));if(markdownBody!=null)markdownBody.update(name(),body.getText().toString(),null);offset[0]=result.isNull("next")?-1:result.optInt("next",-1);next.setVisibility(offset[0]<0?View.GONE:View.VISIBLE);next.setText(tr("Далее","More"));if(reasoning&&thinkingMoreUpdate!=null)thinkingMoreUpdate.run();});});};next.setOnClickListener(v->page[0].run());if(!reasoning||row.optBoolean("more"))page[0].run();
     }
     private JSONObject detailRequest(WorkspaceStore.Session p,JSONObject row,int offset,String session){
         JSONObject q=op("chat-detail");try{if(p.geminiAgent||p.claudeAgent||p.environment.equals("codex")||p.aiAgent.equals("opencode"))q.put("session",session);q.put("message",row.optString("message")).put("part",row.optString("part")).put("offset",offset);if(p.environment.equals("codex")&&AgentSubagentPresentation.matches(row))q.put("subagent",true);}catch(JSONException impossible){throw new IllegalStateException(impossible);}return q;
     }
     private void actionDetails(JSONObject row){
-        if(!selected())return;if(details!=null)details.dismiss();thinkingBody=null;thinkingScroll=null;thinkingKey="";
+        if(!selected())return;if(details!=null)details.dismiss();thinkingBody=null;thinkingScroll=null;thinkingKey="";thinkingMoreUpdate=null;
         final WorkspaceStore.Session p=snapshot();
         boolean capturedSubagent=AgentSubagentPresentation.matches(row)&&!p.environment.equals("codex");
         AgentActionDetailsView panel=new AgentActionDetailsView(view,row,attachments::thumbnail,attachments::open,capturedSubagent);actionDetails=panel;actionManual=false;actionLiveLoading=false;actionLiveStamp="";
