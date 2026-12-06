@@ -29,7 +29,16 @@ public class AgentChatUiTest {
  private void drain()throws Exception{Thread.sleep(30);Shadows.shadowOf(Looper.getMainLooper()).idle();}
  @Test public void openReasoningOffersPagerWhenLiveRowBecomesTruncatedEvenDuringSelection()throws Exception{
   TermuxActivity a=activity();WorkspaceStore.Session p=profile();AtomicInteger reads=new AtomicInteger();
-  AgentChatUi ui=new AgentChatUi(a,()->p,()->true,(owner,q)->{if(q.optString("op").equals("chat-detail")){int call=reads.incrementAndGet();String full=call==1?"complete reasoning":call==2?"complete reasoning with more":"different thought, same size";return new JSONObject().put("ok",true).put("body",full).put("next",JSONObject.NULL);}return result().put("session",p.aiThread).put("connected",true);});
+  AtomicInteger lastOffset=new AtomicInteger(-1);
+  AgentChatUi ui=new AgentChatUi(a,()->p,()->true,(owner,q)->{
+   if(q.optString("op").equals("chat-detail")){
+    lastOffset.set(q.optInt("offset"));
+    int call=reads.incrementAndGet();
+    String chunk=call==1?"complete reasoning":call==2?"complete reasoning with more":call==3?"different thought, same size":call==4?"original first page":"replacement summary";
+    return new JSONObject().put("ok",true).put("body",chunk).put("next",call==4?chunk.length():JSONObject.NULL);
+   }
+   return result().put("session",p.aiThread).put("connected",true);
+  });
   try{
    ui.sync();for(int i=0;i<30&&!ui.showing();i++)drain();assertTrue(ui.showing());
    JSONObject row=new JSONObject().put("key","thought").put("kind","reasoning").put("message","m").put("part","reasoning").put("body","short thought").put("more",false);
@@ -50,6 +59,13 @@ public class AgentChatUiTest {
    refresh.invoke(ui);assertEquals("a different truncated prefix should be available at the same full length",android.view.View.VISIBLE,more.getVisibility());
    more.performClick();for(int i=0;i<30&&more.getVisibility()!=android.view.View.GONE;i++)drain();
    assertEquals(3,reads.get());assertEquals("different thought, same size",body.getText().toString());
+   rows.get("thought").put("body","original").put("bodyLength",42);
+   refresh.invoke(ui);more.performClick();
+   for(int i=0;i<30&&(!more.isEnabled()||reads.get()<4);i++)drain();
+   assertEquals("original first page",body.getText().toString());
+   rows.get("thought").put("body","replacement").put("bodyLength","replacement summary".length());
+   more.performClick();for(int i=0;i<30&&more.getVisibility()!=android.view.View.GONE;i++)drain();
+   assertEquals(5,reads.get());assertEquals(0,lastOffset.get());assertEquals("replacement summary",body.getText().toString());
    org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().dismiss();refresh.invoke(ui);assertEquals(android.view.View.GONE,more.getVisibility());
   }finally{ui.close();}
  }

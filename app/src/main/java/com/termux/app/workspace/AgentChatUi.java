@@ -488,6 +488,7 @@ final class AgentChatUi {
         if(reasoning){thinkingBody=body;thinkingScroll=scroll;thinkingKey=row.optString("key");}
         final AlertDialog dialog=details;final int[] offset={0};final int g=generation;final WorkspaceStore.Session p=snapshot();
         final String[] requestedThinkingState={null};
+        final long[] requestedThinkingLength={-1};
         if(reasoning){
             final String session=nativeSession, message=row.optString("message"), part=row.optString("part"), rowKey=row.optString("key");
             thinkingMoreUpdate=()->{
@@ -508,7 +509,18 @@ final class AgentChatUi {
             };
         }
         Runnable[] page=new Runnable[1];page[0]=()->{
-            if(reasoning){JSONObject latest=rows.get(thinkingKey);requestedThinkingState[0]=thinkingSnapshot(latest==null?row:latest);}
+            if(reasoning){
+                JSONObject latest=rows.get(thinkingKey);
+                if(latest==null)latest=row;
+                String prefix=latest.optString("body");
+                long length=latest.optLong("bodyLength",-1);
+                // A revised summary can invalidate a cursor even when its row key stays the same.
+                if(offset[0]>0&&((length>=0&&length<Math.max(offset[0],requestedThinkingLength[0]))
+                    ||!android.text.TextUtils.regionMatches(body.getText(),0,prefix,0,Math.min(body.length(),prefix.length())))){
+                    offset[0]=0;
+                }
+                if(offset[0]==0){requestedThinkingState[0]=thinkingSnapshot(latest);requestedThinkingLength[0]=length;}
+            }
             next.setEnabled(false);JSONObject q=op("chat-detail");try{if(p.geminiAgent||p.claudeAgent||p.environment.equals("codex")||p.aiAgent.equals("opencode"))q.put("session",nativeSession);q.put("message",row.optString("message")).put("part",row.optString("part")).put("offset",offset[0]);}catch(JSONException ignored){}
             reads.execute(()->{JSONObject r=null;try{r=transport.request(p,q);}catch(Exception ignored){}final JSONObject result=r;handler.post(()->{if(closed||g!=generation||!dialog.isShowing())return;next.setEnabled(true);if(result==null||!result.optBoolean("ok")){next.setVisibility(View.VISIBLE);next.setText(tr("Повторить загрузку","Retry loading"));return;}if(offset[0]==0)body.setText((row.optString("kind").equals("receipt")?tr("Разрешение не означает успешного выполнения.\n\n","Permission does not mean successful execution.\n\n"):"")+result.optString("body"));else body.append(result.optString("body"));if(markdownBody!=null)markdownBody.update(name(),body.getText().toString(),null);offset[0]=result.isNull("next")?-1:result.optInt("next",-1);next.setVisibility(offset[0]<0?View.GONE:View.VISIBLE);next.setText(tr("Далее","More"));if(reasoning&&thinkingMoreUpdate!=null)thinkingMoreUpdate.run();});});};next.setOnClickListener(v->page[0].run());if(!reasoning||row.optBoolean("more"))page[0].run();
     }
