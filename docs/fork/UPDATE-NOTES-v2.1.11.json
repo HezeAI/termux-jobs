@@ -1,0 +1,26 @@
+{
+  "ru": [
+    "Исправлена подготовка приватных каталогов и файлов агентов при открытии сессии.",
+    "Шаблоны в режиме «Новый» сохраняют этот режим. Шаблоны, уже сохранённые в режиме продолжения, не меняются.",
+    "Рассуждение показано компактной строкой со значком; короткий текст занимает меньше места, длинный можно прокрутить."
+  ],
+  "en": [
+    "Fixed preparation of private agent directories and files when opening a session.",
+    "Presets still set to New retain that mode. Presets already stored as Resume remain as stored.",
+    "Reasoning has a compact row and icon; short details wrap and long details scroll."
+  ],
+  "compatibility": {
+    "ru": [
+      "Android 8 и новее, ARM64; код версии 1567. Для совместимого обновления нужны тот же пакет и прежняя подпись.",
+      "Миграция профилей или чатов, автоматический сброс данных и переустановка среды не добавлены. Сохранность данных при установке не проверена. Android может остановить работающие чаты при установке; полное завершение приложения до сохранения профиля может привести к потере последних изменений.",
+      "До обновления сохраните нужную старую локальную сессию как шаблон. Несохранённая старая сессия без признаков запуска и с утраченным терминалом может быть удалена; её локальная история оболочки может быть удалена, если сохранение истории выключено. Явно сохранённые шаблоны эта очистка не затрагивает.",
+      "Доступ к истории и авторизации зависит от провайдера."
+    ],
+    "en": [
+      "Android 8 or later, ARM64; version code 1567. A compatible update requires the same package and prior signing certificate.",
+      "No profile or chat migration, automatic data reset or environment reinstall is added. Data preservation during installation has not been verified. Android may stop running chats during installation; complete app termination before profile persistence can lose the latest changes.",
+      "Before updating, save any needed legacy local session as a preset. An unsaved legacy session with missing run flags and a lost terminal can be retired; its local shell history can be removed if history retention is off. Explicitly saved presets are unaffected by this cleanup.",
+      "Access to history and authentication depends on the provider."
+    ]
+  }
+}

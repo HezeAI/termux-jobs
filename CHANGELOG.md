@@ -1,3 +1,21 @@
+## 2.1.11 (1567) — 2026-12-06
+
+- Apply final private permissions to agent preparation directories and files,
+  addressing a reported session preparation failure.
+- Presets still set to New retain that mode; presets already stored as Resume
+  remain as stored.
+- Show a compact Reasoning row with a brain icon and wrap short details while
+  allowing longer details to scroll.
+- Android 8+, ARM64. No profile or chat migration, automatic data reset or
+  environment reinstall is added. A compatible update requires the same package
+  and signing certificate. Data preservation during installation is unverified;
+  Android may stop running chats during installation. Provider history and
+  authentication depend on the provider. Before updating, save needed legacy
+  local sessions as presets: an unsaved legacy session with missing run flags
+  and a lost terminal can be retired, and its local shell history can be removed
+  when history retention is off. Saved presets are unaffected by this cleanup.
+  [Validation](docs/fork/VALIDATION-v2.1.11.md).
+
 ## 2.1.10 (1560) — 2026-12-06 — stable release preparation
 
 - Refresh glass surfaces, workspace icons and General settings.

@@ -1,10 +1,16 @@
-# Руководство Termux Job’s — 2.1.10
+# Руководство Termux Job’s — 2.1.11
+
+Reasoning rows use the shared compact presentation for Codex, Claude, Gemini
+and OpenCode when those providers emit reasoning. Antigravity uses the common
+renderer, but its [headless interface](https://antigravity.google/docs/cli/headless/#streaming-json)
+documents thinking token counts, not a thinking-text event; Reasoning rows for
+Antigravity are not established.
 
 Termux Job’s объединяет терминалы, Linux-окружения, проектные файлы и чаты
 Codex, Claude Code, Gemini и OpenCode. Работающие агенты используют выбранный
 CLI и провайдера; приложение не предоставляет аккаунт или бесплатный доступ.
 [APK и совместимость](../../README.md#installation-and-compatibility) ·
-[Release](https://github.com/HezeAI/termux-jobs/releases/tag/v2.1.10).
+[Release](https://github.com/HezeAI/termux-jobs/releases/tag/v2.1.11).
 
 ## Первый запуск и окружения
 

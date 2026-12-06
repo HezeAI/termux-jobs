@@ -1,10 +1,8 @@
 # Building Termux Job’s
 
-Current stable source: **v2.1.10 / versionCode 1560**. `fork/base` includes this
-release line and current documentation. Use tag `v2.1.10` for the exact published
-release source; later documentation/CI commits do not replace that APK.
-[Release](https://github.com/HezeAI/termux-jobs/releases/tag/v2.1.10) ·
-[Artifact and validation](docs/fork/VALIDATION-v2.1.10.md).
+Release source: **v2.1.11 / versionCode 1567**. See the
+[validation](docs/fork/VALIDATION-v2.1.11.md) for evidence and limits.
+The previous stable baseline is v2.1.10 / 1560.
 
 ## Toolchain and isolation
 
@@ -77,11 +75,11 @@ existing read-only Android NDK sysroot and set `FORK_NATIVE_CLANG`, `FORK_NATIVE
 and `FORK_AAPT2` to compatible tools. Then run:
 
 ```sh
-TERMUX_APP_VERSION_NAME=2.1.10 bash scripts/build-local-arm64.sh
+TERMUX_APP_VERSION_NAME=2.1.11 bash scripts/build-local-arm64.sh
 ```
 
-This sets the APK tag to `v2.1.10-arm64`; the output is
-`build/apk/Termux-Jobs-v2.1.10-arm64.apk`. Set the version explicitly: the script's
+This sets the APK tag to `v2.1.11-arm64`; the output is
+`build/apk/Termux-Jobs-v2.1.11-arm64.apk`. Set the version explicitly: the script's
 legacy fallback is not the current release version. VersionCode comes from
 [app/build.gradle](app/build.gradle). A new release needs its own authorized
 metadata and checks; preserve earlier signed artifacts.

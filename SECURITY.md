@@ -1,6 +1,6 @@
 # Security, data and trust / Безопасность, данные и границы доверия
 
-Current release: **2.1.10 / 1560**. The implementation/security review below was
+Release source: **2.1.11 / 1567**. The implementation/security review below was
 performed on **2026-11-04 for v2.1.3**; that date and scope are not extended by a
 new release. This documentation reconciliation compared the named source paths
 with v2.1.7 and its reports; it did not repeat a full security audit or phone tests.
@@ -16,6 +16,10 @@ Version 2.1.10 changes session selection and local helper stop handling.
 Its [release validation](docs/fork/VALIDATION-v2.1.10.md) records the scope
 and limits of those checks; it does not extend the earlier audit or establish
 the cause of the previously reported chat loss.
+
+Version 2.1.11 changes agent private-file and directory preparation and retains
+the selected new-chat mode for saved presets. Its [validation](docs/fork/VALIDATION-v2.1.11.md)
+records the checks and limits; it does not extend the earlier security audit.
 
 ## Changes and evidence since the original review
 

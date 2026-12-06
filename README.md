@@ -18,7 +18,7 @@ manage sessions and connect to servers.
 This fork was created and continues to be developed on an Android phone with
 AI assistance. Its developer uses Termux Job’s to work on the project itself.
 
-**[Скачать APK / Download APK — v2.1.10](https://github.com/HezeAI/termux-jobs/releases/download/v2.1.10/Termux-Jobs-v2.1.10-arm64.apk)**
+**[Скачать APK / Download APK — v2.1.11](https://github.com/HezeAI/termux-jobs/releases/download/v2.1.11/Termux-Jobs-v2.1.11-arm64.apk)**
 · [Установка / Installation](#installation-and-compatibility)
 · [Релизы / Releases](https://github.com/HezeAI/termux-jobs/releases)
 · [Безопасность и данные / Security and data](SECURITY.md)
@@ -37,27 +37,32 @@ from OpenAI Codex; not affiliated with or endorsed by the Termux team.
 - **Программирование с AI / AI-assisted coding:** Codex, Claude Code, Gemini and OpenCode; project files, attachments, action timelines and approvals supported by each CLI.
 - **Серверы / Servers:** SSH connections and commands in the selected remote environment.
 
-## v2.1.10 — workspace and session isolation
+## v2.1.11 — agent session preparation
 
-**RU:** Обновлены стеклянное оформление, значки и общие настройки. Действия
-чатов и остановка локальных помощников привязаны к своей сессии. Версии CLI
-для новых установок закреплены; ручное обновление сохраняется.
+**RU:** Исправлена подготовка приватных каталогов и файлов агентов.
+Шаблоны в режиме «Новый» сохраняют этот режим; уже сохранённый режим
+продолжения не меняется. Строка рассуждения стала компактнее.
 
-**EN:** Glass surfaces, icons and General settings have been refreshed. Chat
-actions and local helper stops are scoped to their sessions. Saved chats open
-their live terminal or original provider conversation when available. First-install
-CLI versions are pinned; manual updates remain available.
+**EN:** Agent private directories and files are prepared with their final
+permissions. Presets still set to New retain that mode; those already stored as
+Resume remain as stored. Reasoning has a compact row and details dialog.
 
-Android 8+, ARM64. Version code **1560**. Stable 2.1.10 has a numerically lower
-version name than 2.1.11-test3, but a higher Android code (1560 versus 1559).
-A compatible update requires the same package and prior signing certificate. No
-profile or chat migration, data reset or environment reinstall is added. Phone
-installation and data preservation are unverified; Android may stop running chats
-during installation.
+Android 8+, ARM64, version code **1567**. A compatible update requires the
+same package and prior signing certificate. No profile or chat migration,
+automatic data reset or environment reinstall is added. Data preservation during
+installation has not been verified; Android may stop running chats during it.
+Before updating, save needed legacy local sessions as presets: an unsaved legacy
+session with missing run flags and a lost terminal can be retired, and its local
+shell history can be removed when history retention is off. Saved presets are
+unaffected by that cleanup.
 
-[Release notes](https://github.com/HezeAI/termux-jobs/releases/tag/v2.1.10) ·
-[Validation](https://github.com/HezeAI/termux-jobs/blob/v2.1.10/docs/fork/VALIDATION-v2.1.10.md) ·
-[Current changelog](https://github.com/HezeAI/termux-jobs/blob/v2.1.10/CHANGELOG.md)
+The developer reported private build 1565 worked; the specific scenarios were
+not reported. The subsequently requested Reasoning UI is untested on the phone.
+See the release page for CI and public download verification.
+
+[Release notes](https://github.com/HezeAI/termux-jobs/releases/tag/v2.1.11) ·
+[Validation](docs/fork/VALIDATION-v2.1.11.md) ·
+[Changelog](CHANGELOG.md)
 
 ## Известные ограничения / Known limitations
 
@@ -69,7 +74,7 @@ during installation.
 **Границы проверок:** полный запуск на чистом телефоне, работа всех провайдеров и режимов прав остаются непроверенными. Низкоуровневая передача ключей и аварийное восстановление Gemini на Android, экспорт/восстановление копий через интерфейс телефона остаются непроверенными; MCP и плагины не входили в соответствующий аудит. Это границы проверки, а не подтверждённые дефекты.
 
 **Verification scope:** Clean-phone startup and live use of every provider and permission mode remain unverified. Low-level Android Gemini key handoff and crash recovery, and backup export/restore through the phone UI remain unverified; MCP/plugins were outside that audit. These are verification gaps, not confirmed defects.
-[Проверки 2.1.10 / 2.1.10 validation](https://github.com/HezeAI/termux-jobs/blob/v2.1.10/docs/fork/VALIDATION-v2.1.10.md) · [Границы аудита / Audit scope](https://github.com/HezeAI/termux-jobs/blob/v2.1.10/docs/fork/SECURITY-AUDIT-STAGE2.md).
+[Проверки 2.1.11 / 2.1.11 validation](docs/fork/VALIDATION-v2.1.11.md) · [Границы аудита / Audit scope](https://github.com/HezeAI/termux-jobs/blob/v2.1.10/docs/fork/SECURITY-AUDIT-STAGE2.md).
 
 Version 2.1.9 removes the built-in RTK integration. Existing Ubuntu AI
 installations keep their RTK files and earlier chat history. New agent launches
@@ -107,7 +112,7 @@ No claim is made that another phone's transport interruptions are fixed.
 
 ## Пользователям / For users
 
-- [CHANGELOG](https://github.com/HezeAI/termux-jobs/blob/v2.1.10/CHANGELOG.md) · [Releases](https://github.com/HezeAI/termux-jobs/releases): история изменений и опубликованные версии / change history and published versions.
+- [CHANGELOG](https://github.com/HezeAI/termux-jobs/blob/v2.1.11/CHANGELOG.md) · [Releases](https://github.com/HezeAI/termux-jobs/releases): история изменений и опубликованные версии / change history and published versions.
 
 - [Usage](docs/fork/USAGE.md): terminals, presets, commands, files and agent controls.
 - [Agent instructions](docs/fork/AGENT-INSTRUCTIONS.md): actual sources, import,
@@ -129,7 +134,7 @@ limited coverage; OpenCode connection data is a separate optional component.
 
 - [Contributing](CONTRIBUTING.md) and [architecture](docs/fork/ARCHITECTURE.md).
 - [Build notes](FORK.md), [testing policy](docs/fork/TESTING.md) and [release procedure](docs/fork/RELEASING.md).
-- [Current release evidence](https://github.com/HezeAI/termux-jobs/blob/v2.1.10/docs/fork/VALIDATION-v2.1.10.md) and [audit scope/results](docs/fork/SECURITY-AUDIT-STAGE2.md).
+- [Current release evidence](docs/fork/VALIDATION-v2.1.11.md) and [audit scope/results](docs/fork/SECURITY-AUDIT-STAGE2.md).
 - [AGENTS.md](AGENTS.md): repository instructions for coding agents; not the user guide.
 
 ## Лицензия и благодарности / License and acknowledgements
