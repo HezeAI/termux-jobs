@@ -1,0 +1,17 @@
+{
+  "lib/arm64-v8a/libtermux.so": {
+    "apk": "7af33d090e95c94e32eda089535bc74ddc0723758200d62089c0902f8dda8d63",
+    "fresh": "7af33d090e95c94e32eda089535bc74ddc0723758200d62089c0902f8dda8d63",
+    "identical": true
+  },
+  "lib/arm64-v8a/libtermux-bootstrap.so": {
+    "apk": "3ba427c04950d2611603e7781fdb0f8df0ddce21076d9de2831e399c233d526a",
+    "fresh": "3ba427c04950d2611603e7781fdb0f8df0ddce21076d9de2831e399c233d526a",
+    "identical": true
+  },
+  "assets/x11-fedora-glycin.so": {
+    "apk": "1caad510d1f79e0d7823621191c294b64f3e105a228ccc23e7a1ab5631ddac61",
+    "fresh": "1caad510d1f79e0d7823621191c294b64f3e105a228ccc23e7a1ab5631ddac61",
+    "identical": true
+  }
+}

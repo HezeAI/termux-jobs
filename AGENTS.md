@@ -24,7 +24,12 @@ permissions and provide no proof that an APK is ready.
 - Preserve other people's changes, working profiles, authorization and history.
   Do not read the contents of real authorization files or expose secrets. Do
   not clear data or existing environments for a test. Deleting evidence,
-  generated files or user data requires permission.
+  generated files or user data requires permission. The developer grants standing
+  permission to remove unnecessary or obsolete project-owned intermediate builds
+  and disposable test stand artifacts within the [cleanup rules](docs/fork/TESTING.md#test-stand-reuse-and-cleanup).
+- Keep at most three project-owned test stands. Reuse a suitable stand or
+  reconfigure an idle one when none fits the current test. Follow the
+  [reuse rules](docs/fork/TESTING.md#test-stand-reuse-and-cleanup) before preparing a stand.
 - Stop only processes whose task or chat ownership, PID and start time you
   have verified before signaling. Chat shutdown may stop its own agent and
   dedicated SSH tunnel. A group signal requires verified ownership of every
@@ -100,6 +105,36 @@ introduce bypasses that skip checks or report a pass. Read what a script does
 before choosing it. If it performs unnecessary actions, propose the smallest
 split between preparation, testing, packaging, audit and Lint without adding
 infrastructure.
+
+## Independent review
+
+Before completing a substantial task, have one independent subagent review the
+result. Choose a reviewer who took no part in implementation. Handle simple
+tasks without a separate reviewer.
+
+Launch the reviewer with `model="gpt-6.2-astra"`, `reasoning_effort="max"` and
+`fork_turns="none"`, regardless of the main agent's settings. This exception
+applies only to the reviewer. All other subagents follow the general rules.
+If the required reviewer is unavailable, report that the review was skipped.
+Ask the user before substituting another model or reasoning effort.
+
+Give the reviewer the original request, agreed constraints, acceptance criteria,
+and paths to the changes and check results. Have the reviewer inspect the work
+directly for defects, regressions, missed requirements and unsupported claims.
+For each material finding, require its impact and supporting evidence or steps
+to reproduce it. Ask the reviewer to say if there are no material findings.
+
+The main agent owns the final result. Verify findings, fix confirmed defects,
+rerun affected checks and report any unresolved material finding. Finish once
+the acceptance criteria are met and material findings are addressed.
+
+## APK delivery
+
+Deliver each verified APK once in the current chat. Share the project artifact
+through the chat's file delivery mechanism without creating another local copy.
+If chat attachments are unavailable, link the same project file in chat and state
+the limitation. Copy a specific APK to Android `Download` only when the developer
+explicitly requests that copy.
 
 ## Changelog and updates
 

@@ -1,10 +1,10 @@
-# Руководство Termux Job’s — 2.1.9
+# Руководство Termux Job’s — 2.1.10
 
 Termux Job’s объединяет терминалы, Linux-окружения, проектные файлы и чаты
 Codex, Claude Code, Gemini и OpenCode. Работающие агенты используют выбранный
 CLI и провайдера; приложение не предоставляет аккаунт или бесплатный доступ.
 [APK и совместимость](../../README.md#installation-and-compatibility) ·
-[Release](https://github.com/HezeAI/termux-jobs/releases/tag/v2.1.9).
+[Release](https://github.com/HezeAI/termux-jobs/releases/tag/v2.1.10).
 
 ## Первый запуск и окружения
 

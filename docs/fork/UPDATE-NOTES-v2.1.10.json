@@ -1,0 +1,26 @@
+{
+  "ru": [
+    "Обновлены стеклянное оформление чатов, терминала и меню, значки и общие настройки.",
+    "Чат с сохранённым ID открывается в своём терминале или продолжает тот же разговор, если его история доступна у провайдера.",
+    "Закрытие и перезапуск направлены на выбранный чат. При неподтверждённой принадлежности процесса остановка отклоняется; другие чаты не выбираются целью.",
+    "Для новых установок закреплены Codex CLI 0.171.0, Claude Code 2.1.330 и Antigravity CLI 1.5.14. Установленные CLI сохраняются; ручное обновление доступно."
+  ],
+  "en": [
+    "Updated glass styling for chats, terminal and menus, icons and General settings.",
+    "A chat with a saved conversation ID opens its live terminal or resumes the same conversation when its provider history is available.",
+    "Close and restart target the selected chat. A stop is refused when process ownership cannot be confirmed; peer chats are not selected as the target.",
+    "New installations use pinned Codex CLI 0.171.0, Claude Code 2.1.330 and Antigravity CLI 1.5.14. Existing CLIs remain available, as does manual updating."
+  ],
+  "compatibility": {
+    "ru": [
+      "Android 8 и новее, ARM64. Стабильная версия 2.1.10 имеет численно меньший versionName, чем 2.1.11-test3, но больший код Android: 1560 вместо 1559. Для совместимого обновления нужны тот же пакет и прежняя подпись.",
+      "Миграция профилей или чатов, сброс данных и переустановка среды не добавлены. Автоматического сброса нет; сохранность данных при установке на телефоне не проверена. Android может остановить работающие чаты при установке.",
+      "История сохраняет исходный идентификатор провайдера и доступна только пока её хранит провайдер. Полное завершение приложения до сохранения профиля может привести к потере последних изменений."
+    ],
+    "en": [
+      "Android 8 or later, ARM64. Stable 2.1.10 has a numerically lower versionName than 2.1.11-test3, but a higher Android version code: 1560 instead of 1559. A compatible update requires the same package and prior signing certificate.",
+      "No profile or chat migration, data reset or environment reinstall is added. Data is not reset automatically; preservation during phone installation has not been verified. Android may stop running chats during installation.",
+      "History uses the original provider conversation identifier and remains available only while the provider retains it. Complete app termination before profile persistence can lose the latest changes."
+    ]
+  }
+}

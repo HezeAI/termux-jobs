@@ -1,0 +1,16 @@
+[
+  "$PROJECT/.tools/gradle-7.2/bin/gradle",
+  "--offline",
+  "--no-daemon",
+  "--no-build-cache",
+  "--rerun-tasks",
+  "--max-workers=2",
+  "-Dorg.gradle.jvmargs=-Xmx1536m -Duser.home=$PROJECT/.verification/release-1560/reproduction/java-home",
+  "-Pandroid.aapt2FromMavenOverride=$PROJECT/.tools/native-aapt/aapt2",
+  "-Pandroid.builder.sdkDownload=false",
+  "-I",
+  "$PROJECT/.verification/release-1560/reproduction/unsigned.init.gradle",
+  "-x",
+  ":app:downloadBootstraps",
+  ":app:assembleReproduction"
+]

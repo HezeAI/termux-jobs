@@ -1,6 +1,6 @@
 # Security, data and trust / Безопасность, данные и границы доверия
 
-Current release: **2.1.9 / 1549**. The implementation/security review below was
+Current release: **2.1.10 / 1560**. The implementation/security review below was
 performed on **2026-11-04 for v2.1.3**; that date and scope are not extended by a
 new release. This documentation reconciliation compared the named source paths
 with v2.1.7 and its reports; it did not repeat a full security audit or phone tests.
@@ -11,6 +11,11 @@ with v2.1.7 and its reports; it did not repeat a full security audit or phone te
 Version 2.1.9 updates chat presentation, agent startup, CLI preparation,
 instructions, skills and project Git. The [2.1.9 validation](docs/fork/VALIDATION-v2.1.9.md)
 records the affected checks and current limits.
+
+Version 2.1.10 changes session selection and local helper stop handling.
+Its [release validation](docs/fork/VALIDATION-v2.1.10.md) records the scope
+and limits of those checks; it does not extend the earlier audit or establish
+the cause of the previously reported chat loss.
 
 ## Changes and evidence since the original review
 

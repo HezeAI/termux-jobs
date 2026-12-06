@@ -1,0 +1,25 @@
+{
+  "source": "x11/src/main/cpp/x11-fedora-glycin.c",
+  "sourceSha256": "e191c92bf74113fd4451482412ac4c5e79939df0fc91872d6aba30fa7b176f33",
+  "compiler": "Ubuntu GCC 15.2.0-16ubuntu1",
+  "linker": "Ubuntu GNU binutils 2.46-3ubuntu2",
+  "command": "aarch64-linux-gnu-gcc-15 -B <local-tool-bin>/ -isystem <local-gcc>/include -isystem <pinned-glibc-headers>/ -fPIC -shared -nostdlib -O2 -Wall -Wextra -Werror -Wl,-z,now,-z,relro,-z,noexecstack -Wl,-soname,x11-fedora-glycin.so x11/src/main/cpp/x11-fedora-glycin.c -o glycin-gcc.so",
+  "headers": "Debian libc6-dev-arm64-cross 2.36-8cross1 and linux-libc-dev-arm64-cross 6.1.4-1cross1, pinned by scripts/x11-build-inputs.json",
+  "outputSha256": "1caad510d1f79e0d7823621191c294b64f3e105a228ccc23e7a1ab5631ddac61",
+  "packageSha256": {
+    "binutils-aarch64-linux-gnu_2.46-3ubuntu2_arm64.deb": "26ff0ce39c131c35432e07cf62120ca784c6d08f881c40d0b0cd7196c06a705a",
+    "binutils-common_2.46-3ubuntu2_arm64.deb": "18e619412ee478765b370ae73bda3ef54dd0aaa1028953f804b082368e3b0cd4",
+    "cpp-15-aarch64-linux-gnu_15.2.0-16ubuntu1_arm64.deb": "57e316dfd840b2483a7e9db8af05f240712afa0f15f2d0f3a4426723c11646a7",
+    "gcc-15-verified.deb": "e3483ce05b22e201393a40a8cea4414144dc73f45ca902dcc026123f76312d6a",
+    "libisl23_0.27-1build1_arm64.deb": "7330868538614d28d452624846a30c8f253322b32de3630a4674dd7852fa5aa4",
+    "libmpc3_1.3.1-3_arm64.deb": "514b0bd679855353b1b72cba66f3fe880e53ce40ebbd98b7f04d812b79a07358",
+    "libmpfr6_4.2.2-3_arm64.deb": "cfe352c39da9744f0c06666a788d6a6f624e97cc279d84a18c2f7f9f9b72f6bc",
+    "libjansson4_2.14-2build4_arm64.deb": "ac36a808bb47c2f21337c131b5ae2510ced2efdcfe8a471073d335f4e9ad5098",
+    "libgcc-15-dev.deb": "d088c97ff459ab243eb369666dfc43b92f278556e45d72c2def4d7657d728fe4",
+    "libbinutils_2.46-3ubuntu2_arm64.deb": "292c5ba71f96e31ebdda5b82f445d85a0aea3ae71cdf52b8d4730eb7cb89dcdc",
+    "libctf0_2.46-3ubuntu2_arm64.deb": "07fc52f17e42cb4006c16981e006e14afc5d0fba016946b271bafcc8a51820e0",
+    "libctf-nobfd0_2.46-3ubuntu2_arm64.deb": "e1c8d7aea62a809c06c57f692d126ae161835b5ab4923c271c26d29d8f954b48",
+    "libsframe3_2.46-3ubuntu2_arm64.deb": "8f423b964f7f77946eca229256ebaef5e260546f5b458a1438ee2ab86e6ac689"
+  },
+  "initialFailure": "Cached GCC package was truncated; retained separately and verified official package using Ubuntu package index SHA-256."
+}

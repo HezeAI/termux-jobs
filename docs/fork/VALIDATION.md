@@ -1,8 +1,12 @@
-# Current stable release: 2.1.8 /1540
+# Current stable release — 2.1.10 / 1560
+
+See the [2.1.10 release validation](VALIDATION-v2.1.10.md).
+
+# Historical stable release: 2.1.8 /1540
 
 See [2.1.8 validation](VALIDATION-v2.1.8.md). Earlier results below are historical.
 
-# Current release validation — 2.1.6 /1533
+# Historical release validation — 2.1.6 /1533
 
 [Release validation](VALIDATION-v2.1.6.md) records the retained phone-accepted
 test10 chat/RTK code, authorized environment fixes, source identity, signed-file checks,
@@ -512,7 +516,7 @@ The earlier agent-chat source was private2.0.3-test/code1332. See the
 [agent-chat audit](AUDIT-AGENT-CHATS-2026-10-23.md) for results and remaining
 device/provider checks. Public stable metadata below remains v2.0.2.
 
-# Current validation — v2.0.2
+# Historical validation — v2.0.2
 
 [Final artifact, checks and limits](VALIDATION-v2.0.2.md). Android8+/ARM64,
 com.termux/signer/schema8 unchanged, code1331 above stable/private predecessors.

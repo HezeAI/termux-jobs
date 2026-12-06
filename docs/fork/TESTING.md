@@ -171,8 +171,24 @@ Reuse the existing repository-local SDK/JDK, dependency caches and verified inpu
 archives across runs. Add only missing required SDK components in the permitted
 local tool directory. Do not create full SDK/rootfs copies for each check. Keep
 compact input hashes, commands, tool versions, check results, artifact identity
-and essential failure excerpts. Preserve existing evidence, generated files and
-user data; do not run cleanup or stage/output deletion merely to apply this policy.
+and essential failure excerpts.
+
+## Test stand reuse and cleanup
+
+Apply the [project stand limit](../../AGENTS.md#mandatory-restrictions) to
+reusable, isolated setups created for this project's tests. Before a test, compare
+the existing stands' configuration and inputs with the test prerequisites. Reuse
+a match, or reconfigure an idle stand and verify its new inputs. Allocate a stand
+only if no existing stand can serve the task and the limit has room. If the stands
+are all in use at the limit, wait for one to become available. For a clean baseline,
+verify the reconfigured stand's starting state before counting its results.
+
+Remove obsolete or no longer needed intermediate builds and disposable stand
+artifacts during the work that supersedes them. Check ownership, active use,
+dependencies and recoverability first. Keep the delivered APK, release and rollback
+artifacts, required evidence and data needed to reproduce or recover work. Use the
+standing permission only for the identified disposable outputs. User data, active
+environments and shared tools remain subject to their existing protections.
 
 <a id="чистая-установка-как-основа-для-каждого-окружения"></a>
 

@@ -1,3 +1,161 @@
+## 2.1.10 (1560) — 2026-12-06 — stable release preparation
+
+- Refresh glass surfaces, workspace icons and General settings.
+- Open a saved chat by selecting its live terminal or continuing its original
+  provider conversation. Close and restart target the selected chat; a stale
+  peer handle alone does not block stopping it, while unconfirmed process
+  identity or conflicting live ownership still causes refusal.
+- Pin initial Codex CLI 0.171.0, Claude Code 2.1.330 and Antigravity CLI 1.5.14;
+  retain existing installations and manual CLI updates.
+- Android 8+, ARM64. The version name is numerically lower than private
+  2.1.11-test3 but Android version code 1560 exceeds 1559. A compatible update
+  needs the same package and prior signing certificate. No profile or chat
+  migration, data reset or environment reinstall is added. Phone installation
+  and data preservation are unverified. Android may stop running chats during
+  installation; unsaved profile changes may be lost on app termination. Provider
+  history must remain available. [Verification](docs/fork/VALIDATION-v2.1.10.md).
+
+## 2.1.11-test3 (1559) — 2026-12-06 — private
+
+- Restore close and restart of the selected chat when another chat has a stale
+  terminal handle. Duplicate ownership or unconfirmed process identity still
+  refuses a stop; a peer chat is not selected as the target.
+- Capture the terminal child identity at launch and check its controlling PTY
+  session when later process information is unavailable. Preserve the restart
+  path for a child already observed to have exited.
+- Android 8+, ARM64. Existing profiles and conversation IDs remain in place;
+  no data migration or reset is added. Real phone close, restart and provider
+  behavior remain unverified. [Verification](docs/fork/VALIDATION-2.1.11-test3.md).
+
+## 2.1.11-test2 (1558) — 2026-12-05 — private
+
+- Restore the v2.1.9 saved-chat flow for Codex, Claude, Gemini, Antigravity
+  and OpenCode. Opening a chat selects its live terminal or starts the saved
+  conversation with a fresh local connection. Old exit receipts do not block
+  a saved chat after the app restarts. No history copy or device reboot is
+  required for opening.
+- An explicit close or restart targets the selected terminal and its own
+  helper. Only a verified PTY can receive a termination signal. Closing a
+  background terminal keeps the selected peer in view.
+- Android 8+, ARM64. Existing profiles, native conversation IDs and provider
+  bookmarks are reused. The app can only resume history that still exists in
+  the selected provider. [Verification](docs/fork/VALIDATION-2.1.11-test2.md).
+
+## 2.1.11-test1 (1557) — 2026-12-05 — private
+
+- Recover a saved local Codex run with missing exit receipts after an observed
+  device reboot. Open the updated app before rebooting so it can observe runs
+  from older versions. An app restart within one boot retains the existing checks.
+- Android 8+, ARM64. The update uses device-local boot observations and the
+  existing stored profile and conversation ID.
+  [Recovery verification](docs/fork/VALIDATION-2.1.11-test1.md).
+
+## 2.1.10 (1556) — 2026-12-05 — historical unpublished candidate
+
+- Refresh glass surfaces, workspace icons and General settings.
+- Scope chat actions and local helper stops to their sessions; report unknown
+  when termination cannot be confirmed and allow retry of transient refusals.
+- Pin initial Codex CLI 0.171.0, Claude Code 2.1.330 and Antigravity CLI 1.5.14;
+  retain existing installations and manual CLI updates.
+- Android 8+, ARM64. No profile or chat migration, data reset or environment
+  reinstall is required. Earlier helper protocols remain for existing sessions.
+  Android installation can stop running chats; unsaved profile changes may be
+  lost if the app terminates before persistence. Phone behavior is unverified.
+  Publication was cancelled for this candidate.
+
+## 2.1.10-test6 (1555) — 2026-12-05 — private
+
+- Restore plain glyphs in the floating terminal session header. Keep the
+  button's own frame for file navigation, documentation and related submenu
+  controls, including the Commands, Aliases and Notes add buttons. Preserve
+  the active button contrast and touch targets.
+- Transmit the actual content behind liquid glass through its tinted
+  center. Limit sampled refraction to the narrow rim. On the WebGL2
+  compatibility path, use a frame only at its matching position and size.
+- Keep chat and stop actions scoped to their captured sessions, including local
+  agent helper confirmations and retries. Report uncertain state when process
+  ownership or termination cannot be established. Preserve saved settings.
+- ARM64. Existing protocols remain available for earlier sessions. No profile
+  or chat migration was added; complete app death before asynchronous profile
+  persistence may lose the latest unsaved changes. Phone interaction remains
+  unverified. [Verification](docs/fork/VALIDATION-2.1.10-test6.md).
+
+## 2.1.10-test5 (1554) — 2026-12-05 — private
+
+- Move the General settings title and description beside the menu button.
+  Use one fluted glass surface behind the app header and settings list.
+- Hide the General settings scrollbar while retaining touch scrolling.
+- Use Phosphor 2.1.1 regular icons on color-coded tiles for terminal and
+  agent submenu actions, session badges, and chat command, search and web
+  events. Extend the icon style to General settings, Application, server and
+  desktop tools, file pickers and diagnostics. Keep floating chat controls
+  transparent. Include the MIT notice in the app.
+- ARM64. No profile or chat migration is included. Phone appearance and
+  installation remain unverified. [Verification](docs/fork/VALIDATION-2.1.10-test5.md).
+
+## 2.1.10-test4 (1553) — 2026-12-05 — private
+
+- Render the liquid and fluted glass in the Android hardware draw pass on
+  API 33 and above. Opening windows and scrolling can use the current
+  backdrop from the first draw. Multiple glass surfaces share one recorded
+  viewport. Preserve sharp native controls over the lens.
+- Stop the compatibility WebGL2 render loop when the visible surfaces have
+  consumed the current backdrop. Rendering resumes on changes.
+- ARM64, package and signing certificate compatible with test3. No new
+  profile or chat migration. Phone UI smoothness and energy use are open.
+  [Build and verification](docs/fork/VALIDATION-2.1.10-test4.md).
+
+## 2.1.10-test3 (1552) — 2026-12-05 — private
+
+- Preserve the glass panel during composer resize and draw its base immediately
+  when opening a window. Batch WebGL2 updates and request a new backdrop when
+  chat or terminal content scrolls or changes.
+- Add liquid glass to composer libraries and previews. Apply fluted glass to
+  sidebar Agent skills, Desktop programs and the app-owned file pickers below
+  `+`, including their child dialogs. Use the model menu's liquid glass for
+  Codex speed.
+- ARM64. The package and signing certificate match test2. No profile or chat
+  migration is included. Phone motion and installation are unverified.
+  [Build and verification](docs/fork/VALIDATION-2.1.10-test3.md).
+
+## 2.1.10-test2 (1551) — 2026-12-05 — private
+
+- Preserve the visible terminal when a background terminal closes. Retry an
+  interrupted terminal wait and distinguish an unconfirmed state from an
+  observed process exit. Validate the original child before sending a stop
+  signal and keep unrelated session state intact.
+- Add the first native-UI integration of the WebGL2 liquid lens and Changhong
+  fluted glass. Floating chat and terminal controls, confirmation and model
+  dialogs, and the `+` menu use the lens. Sidebar panels and related overlay
+  menus use the fluted treatment. Device rendering and motion need a phone
+  check. [Design requirements](docs/fork/DESIGN.md#proposed-glass-treatment-for-chat-terminal-and-menus--2026-12-05).
+- ARM64. The package and signer match test1. No chat/profile migration is
+  included. The reported chat exit is still unconfirmed.
+  [Build and verification](docs/fork/VALIDATION-2.1.10-test2.md).
+
+## Design preview 0.2.0 (2) — 2026-11-29 — private
+
+- Build a separate ARM64 design preview from the complete Termux Job’s
+  workspace source. Update the dark palette, workspace icons, sidebar motion,
+  chat, cards and dialogs.
+- Show terminal sessions, agent chats, projects, servers, settings, libraries
+  and nested dialogs with sample data. Execution and persistence of these
+  examples are outside this preview. Several deep forms are simplified.
+- Package `com.termux.jobs.designpreview` uses a distinct certificate and app
+  data directory. It can be installed alongside the working APK. There is no
+  profile or data migration between the two apps.
+- [Artifact and verification](docs/fork/VALIDATION-DESIGN-PREVIEW-0.2.0.md).
+
+## 2.1.10-test1 (1550) — 2026-11-22 — private
+
+- Pin clean agent installations to Codex CLI 0.171.0, Claude Code 2.1.330,
+  and Antigravity CLI 1.5.14. Previously installed private CLIs remain usable,
+  and the separate manual CLI update flow remains available.
+- The Android package, signer, minimum SDK and native binaries match 2.1.9.
+  This build does not introduce a profile or chat-data migration. Phone
+  installation and live agent sign-in have not been checked.
+- [Build and validation](docs/fork/VALIDATION-2.1.10-test1-cli-pins.md).
+
 ## 2.1.9 (1549) — 2026-11-21 — stable
 
 - Show compact agent actions and expandable command output. Open Codex

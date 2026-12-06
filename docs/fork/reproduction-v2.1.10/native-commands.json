@@ -1,0 +1,104 @@
+[
+  {
+    "argv": [
+      "/data/data/com.termux/files/usr/bin/clang",
+      "--target=aarch64-linux-android24",
+      "--sysroot=$PROJECT/.tools/ndk-r28b/sysroot",
+      "-std=c11",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-Os",
+      "-fPIC",
+      "-fno-stack-protector",
+      "-c",
+      "terminal-emulator/src/main/jni/termux.c",
+      "-o",
+      "$PROJECT/.verification/release-1560/reproduction/native/termux.o"
+    ],
+    "cwd": "$PROJECT/.verification/release-1560/reproduction/source"
+  },
+  {
+    "argv": [
+      "/data/data/com.termux/files/usr/bin/clang",
+      "--target=aarch64-linux-android24",
+      "--sysroot=$PROJECT/.tools/ndk-r28b/sysroot",
+      "-std=c11",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-Os",
+      "-fPIC",
+      "-fno-stack-protector",
+      "-c",
+      "app/src/main/cpp/termux-bootstrap.c",
+      "-o",
+      "$PROJECT/.verification/release-1560/reproduction/native/bootstrap.o"
+    ],
+    "cwd": "$PROJECT/.verification/release-1560/reproduction/source"
+  },
+  {
+    "argv": [
+      "/data/data/com.termux/files/usr/bin/clang",
+      "--target=aarch64-linux-android24",
+      "-c",
+      "termux-bootstrap-zip.S",
+      "-o",
+      "$PROJECT/.verification/release-1560/reproduction/native/bootstrap-zip.o"
+    ],
+    "cwd": "$PROJECT/.verification/release-1560/reproduction/source/.verification/arm64/app/src/main/cpp"
+  },
+  {
+    "argv": [
+      "/data/data/com.termux/files/usr/bin/ld.lld",
+      "-shared",
+      "--no-undefined",
+      "--gc-sections",
+      "-z",
+      "now",
+      "-z",
+      "noexecstack",
+      "-z",
+      "max-page-size=16384",
+      "-soname",
+      "libtermux.so",
+      "$PROJECT/.tools/ndk-r28b/sysroot/usr/lib/aarch64-linux-android/24/crtbegin_so.o",
+      "$PROJECT/.verification/release-1560/reproduction/native/termux.o",
+      "-L",
+      "$PROJECT/.tools/ndk-r28b/sysroot/usr/lib/aarch64-linux-android/24",
+      "-lc",
+      "-ldl",
+      "$PROJECT/.tools/ndk-r28b/sysroot/usr/lib/aarch64-linux-android/24/crtend_so.o",
+      "-o",
+      "$PROJECT/.verification/release-1560/reproduction/native/libtermux.so"
+    ],
+    "cwd": "$PROJECT/.verification/release-1560/reproduction/source"
+  },
+  {
+    "argv": [
+      "/data/data/com.termux/files/usr/bin/ld.lld",
+      "-shared",
+      "--no-undefined",
+      "--gc-sections",
+      "-z",
+      "now",
+      "-z",
+      "noexecstack",
+      "-z",
+      "max-page-size=16384",
+      "-soname",
+      "libtermux-bootstrap.so",
+      "$PROJECT/.tools/ndk-r28b/sysroot/usr/lib/aarch64-linux-android/24/crtbegin_so.o",
+      "$PROJECT/.verification/release-1560/reproduction/native/bootstrap.o",
+      "$PROJECT/.verification/release-1560/reproduction/native/bootstrap-zip.o",
+      "-L",
+      "$PROJECT/.tools/ndk-r28b/sysroot/usr/lib/aarch64-linux-android/24",
+      "-lc",
+      "-ldl",
+      "$PROJECT/.tools/ndk-r28b/sysroot/usr/lib/aarch64-linux-android/24/crtend_so.o",
+      "-o",
+      "$PROJECT/.verification/release-1560/reproduction/native/libtermux-bootstrap.so"
+    ],
+    "cwd": "$PROJECT/.verification/release-1560/reproduction/source"
+  }
+]

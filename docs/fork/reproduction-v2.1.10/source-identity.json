@@ -1,0 +1,8 @@
+{
+  "tag": "deee1a40f3e63e36a2a197765b937516acb98bbf",
+  "commit": "deee1a40f3e63e36a2a197765b937516acb98bbf",
+  "sourceArchiveSha256": "118f924c74e88988c642d3f6cd98db877e883e39a2c75a3444d0145b67b4d7d4",
+  "releaseKeyPresent": false,
+  "sysroot": "$PROJECT/.tools/ndk-r28b/sysroot",
+  "compiler": "clang version 21.1.8\nTarget: aarch64-unknown-linux-android24\nThread model: posix\nInstalledDir: /data/data/com.termux/files/usr/bin\n"
+}

@@ -1,3 +1,63 @@
+# Proposed glass treatment for chat, terminal and menus — 2026-12-05
+
+This section records the developer's design requirements. It supersedes the
+earlier preview proposals for these surfaces. The first implementation is in
+the private 2.1.10-test2 candidate. Phone rendering and motion remain open.
+[Implementation and verification](VALIDATION-2.1.10-test2.md).
+
+The developer's test2 feedback adds first-paint styling and continuity during
+composer resizing and scrolling. Composer Notes and terminal Commands, Aliases
+and Notes use the liquid lens, including their previews. Sidebar Agent skills
+and Desktop programs use the fluted treatment throughout their child flows,
+including confirmations. On the active X11 surface, program dialogs use a
+neutral backdrop. The `+` menu keeps its liquid lens. Its device, project and
+environment file pickers and app-owned submenus use fluted glass. Codex speed
+uses the liquid lens of the model menu. [Follow-up verification](VALIDATION-2.1.10-test3.md).
+
+In test4, Android 13 and above implement these optical equations in an
+Android RuntimeShader (AGSL). A shared RenderNode supplies the current
+viewport in the same hardware drawing pass. Android 8–12L retain the local
+WebGL2 backend. [First-frame and scroll verification](VALIDATION-2.1.10-test4.md).
+
+## Liquid-glass lens for overlays and dialogs
+
+Apply the same lens to floating chat and terminal controls, confirmation
+dialogs, model selection dialogs and the `+` menu. Render the optical effect
+with a WebGL2 shader.
+
+- Use a signed distance field for a rounded capsule and compute its gradient
+  at the boundary. Refract the backdrop UV coordinates along the gradient
+  through a convex lens at the edge. A flat blur is insufficient for this effect.
+- Apply subtle chromatic dispersion to the refracted sample. Multiply the
+  refraction displacement by `1.12`, `1.00` and `0.88` for red, green and
+  blue, respectively.
+- Add bright directional Fresnel highlights on opposing edges and a soft
+  offset shadow under the capsule.
+- Keep foreground controls and text sharp. Refraction applies to the
+  backdrop seen through the lens.
+
+## Changhong fluted glass for the sidebar and its menus
+
+Use the fluted glass for the sidebar and its menus, including nested menus.
+General confirmation dialogs, model selection dialogs and the `+` menu use
+the liquid-glass treatment when opened from the sidebar. Use vertical flutes
+with a fixed period and sample the backdrop with horizontal refraction.
+Compute the displacement as
+`amplitude * cos(phase * 2π)`, with `phase` derived from the horizontal
+position divided by the flute period. Blend in slight vertical blur and
+subtle highlights on the ridges.
+
+The refracted fragments visible through the glass must contrast sharply with
+the crisp foreground text. Apply blur and displacement to the backdrop
+samples. Draw text and controls outside the refraction pass.
+
+Visual acceptance requires actual moving chat or terminal content behind the
+overlay, the confirmation and model dialogs, the `+` menu, and the open
+sidebar with its nested menus. Check the capsule edge distortion, RGB
+dispersion, directional highlights, vertical flutes and text clarity separately.
+
+---
+
 # Agent timeline update — private 2.1.9-test1 / 1541, 2026-11-20
 
 The active agent-chat timeline follows DevKit 0.1.57: individual compact action

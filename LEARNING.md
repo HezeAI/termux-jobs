@@ -12,8 +12,31 @@ On 2026-11-09, overlapping entries were consolidated. The [historical archive][n
 retains the original observations, measurements, failures and limitations, along
 with an index of all entries from that period. Use it as historical evidence.
 
+## Saved Codex runs
+
+- **2026-12-05 — Missing exit evidence after service loss.** In Ubuntu AI,
+  four v4 startup markers had no matching server exit or child identity file.
+  A saved profile can therefore remain blocked across app restarts. On builds
+  that record a local run's boot count, a subsequent device boot establishes
+  that its local processes have exited. A legacy run needs a baseline first.
+  [Recovery checks](docs/fork/VALIDATION-2.1.11-test1.md).
+  **Superseded for saved-chat admission in 2.1.11-test2.** An exit receipt
+  describes one local run. A saved provider conversation has a separate
+  identity. Using a missing receipt to veto an explicit Open after the
+  service lost its terminals locked out multiple saved cards in the same
+  boot. The developer requested the v2.1.9 behavior on 2026-12-05.
+  [Behavior and regression evidence](docs/fork/VALIDATION-2.1.11-test2.md).
+
 ## Build, release and evidence
 
+- **2026-11-22 — Codex 0.171.0 archive.** The Linux ARM64 npm archive ships
+  optional voice resources. Apply the same exclusion in first-install and
+  update paths. The filtered runtime installed successfully and exposed the
+  app-server flags in Ubuntu AI. [CLI pin validation](docs/fork/VALIDATION-2.1.10-test1-cli-pins.md).
+- **2026-11-22 — APK handoff and test storage.** The developer set a standing
+  preference in the Termux Job’s project chat. Follow the current
+  [delivery rule](AGENTS.md#apk-delivery) and [retention scope](docs/fork/TESTING.md#test-stand-reuse-and-cleanup)
+  for future builds and tests.
 - **2026-11-03, 2026-11-08 — Inspect the bytes being distributed.** Check for
   licenses inside the final APK even when the Maven JAR contains them. The
   optimizer renames resources, so look them up through the resource table.
@@ -29,6 +52,10 @@ with an index of all entries from that period. Use it as historical evidence.
   libraries were rebuilt and three external libraries were pinned binary
   inputs. The scope was local reproducibility. CI release reproduction and
   security auditing were outside that check. [Procedure][repro].
+  **2026-11-22, private 2.1.10-test1.** Generic X11 preparation still produced
+  the Clang variant of Glycin. For this CLI-only build, the unchanged source
+  and exact v2.1.9 asset were verified before staging its GCC variant. The final
+  APK's native bytes all matched v2.1.9. [Build evidence](docs/fork/VALIDATION-2.1.10-test1-cli-pins.md#private-build-and-final-apk).
 - **2026-11-03/08 — Verify source and workflow independently.** An old source
   commit built by newer CI has two identities. Use Git ancestry to verify
   inclusion of the release tag in the fork and base. An up-to-date README
@@ -63,6 +90,24 @@ with an index of all entries from that period. Use it as historical evidence.
   double quotes. Keep the Ubuntu-library `LD_LIBRARY_PATH` out of Android
   Python's environment because it breaks `pyexpat` loading.
   [Build evidence and limits][devkittimeline].
+  **2026-11-22, new Ubuntu AI checkout.** Locally extracted Ubuntu OpenJDK 11
+  can report its version with an unresolved system `java.security` link, but
+  javac fails. Repoint that JDK's configuration links at the extracted package
+  files. With SDK 35, use the project's pinned R8 8.9.35 for DEX conversion.
+  The legacy D8 in Build Tools 30.0.3 failed on the SDK 35 classpath.
+  Local setup and checks (local evidence: `.verification/sdk-setup/README.md`; not included in public source).
+  **2026-11-29, standalone design preview.** The cached Lint 7.4.2 CLI can
+  check a small native preview without adding AGP to it. Put the compiled
+  classes in `bin/classes` so Lint runs its class-based API checks. It found
+  that `windowLightNavigationBar` needs API 27 while the preview's minimum
+  is API 26. Preview validation (local evidence: `.verification/source/ui-preview/VALIDATION.md`; not included in public source).
+  **Full design preview.** The production workspace widgets can render sample
+  data in an isolated launcher activity. Register only that activity in the
+  preview's merged manifest and use a separate application ID and signer to
+  keep the working installation separate. The compiled shell, agent and X11
+  code stays available in the source and DEX without running behind the mock.
+  A clean packaging pass also avoids unregistered ZIP regions left by
+  incremental packaging. [Verification](docs/fork/VALIDATION-DESIGN-PREVIEW-0.2.0.md).
 - **2026-11-21 — Run Robolectric with the normal JDK 11 test entry point.**
   The direct JDK 21 fixture probes needed a compatibility ProxyMaker and a
   generated legacy R. The Gradle 7.2 runner uses the normal Android test
@@ -142,6 +187,45 @@ with an index of all entries from that period. Use it as historical evidence.
   names from widening the sidebar. Preserve the position of the compact
   Clear action when removing its repeated heading. [Name][test20],
   [cards][sidebar], [historical layout][test21].
+- **2026-12-05 — Distinguish sidebar state from terminal selection.** On
+  v2.1.9 and the matching workspace code in 2.1.10-test1, removing an exited
+  background terminal can select a neighbour while the previously selected
+  terminal keeps running. The sidebar status resolves each profile's terminal
+  handle independently. Saved-profile launch can bypass the active-history
+  guard used during new chat creation. The native terminal waiter also
+  ignores a failed wait result. A synthetic error test demonstrated why that
+  result cannot establish an actual exit. These code paths do not establish
+  why the developer's other session showed as stopped.
+  Source and inert fixture evidence (local evidence: `.verification/source/session-lifecycle-audit/REPORT.md`; not included in public source).
+  **2.1.10-test2.** Observe a child exit before reaping it and distinguish a
+  confirmed exit awaiting its callback from a refused signal. On a failed
+  wait, retain the terminal record, hide the cached PID and wake input writers
+  without closing the PTY. Clear only that handle's pending close or restart.
+  A filtered Android log cannot explain an incident if its readable buffers
+  contain no relevant entries. The developer's test1 screenshot confirms
+  the two sidebar states, with no exit code for the affected terminal.
+  [Candidate validation](docs/fork/VALIDATION-2.1.10-test2.md).
+- **2026-12-05 — Desktop stop action icon.** The desktop status refresh
+  previously replaced the idle sidebar icon with a hardcoded monitor. Capture
+  the assigned icon when creating the row and restore that drawable when the
+  pending stop completes. This also avoids rebuilding the icon on idle
+  updates. [Regression and visual scope](docs/fork/VALIDATION-2.1.10-test5.md).
+- **2026-12-05 — Glass on resizable controls.** In 2.1.10-test2 the developer
+  observed the composer switch to its old style when it grew a line. The
+  drawable cleared its shader frame on bounds changes. The test3 fixture
+  retains the frame on geometry changes and verifies that history invalidation
+  still discards it. Keep layout changes independent of backdrop ownership.
+  [Candidate validation](docs/fork/VALIDATION-2.1.10-test3.md).
+  The developer's test3 recordings still showed the neutral base during
+  movement. A pending WebView result and a threshold for hiding stale text
+  cannot establish visual continuity. In an API 36 offscreen test, two
+  native lenses shared one recording and a scroll changed the sampled pixels.
+  [Rendering evidence](docs/fork/VALIDATION-2.1.10-test4.md).
+  In test5 the developer observed a vertically stretched copy of a distant
+  link inside the composer. For liquid surfaces, check the interior against
+  the actual composited underlay and intentionally supply a conflicting sampled
+  source in the fixture. A same-size source and lens alone cannot verify this
+  property. [Transmission check](docs/fork/VALIDATION-2.1.10-test6.md).
 - **2026-11-07 — Chat creation transitions.** Showing a hidden dialog again
   after a new chooser can change the z-order. Use one container with the
   opaque form as its last layer to preserve dimming and the transition, and
@@ -197,7 +281,7 @@ with an index of all entries from that period. Use it as historical evidence.
   Existing chat processes and the pinned CLI were preserved. The source
   bootstrap prefers an available global Codex on a new launch before a managed
   update is activated.
-  [Local status](.verification/cli-update/status.json).
+  Local status (local evidence: `.verification/cli-update/status.json`; not included in public source).
 - **2026-11-02/03 — Instruction and skill loading depends on the CLI.** Claude
   2.1.296 does not guarantee that the same process rereads saved rules. Codex
   0.166.0 discovers `.agents/skills` and the legacy `CODEX_HOME/skills`

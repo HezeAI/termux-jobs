@@ -1,0 +1,10 @@
+{
+  "signingBlockBytes": 8192,
+  "ids": [
+    "0x7109871a",
+    "0x504b4453",
+    "0x42726577"
+  ],
+  "publishedWithoutSigningBlockSha256": "345695bce238aaf2dc57de6d9d811a066449f212ca7d1c39ddaf68b7e10f28c2",
+  "equalsRebuilt": true
+}
