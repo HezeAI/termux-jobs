@@ -2976,11 +2976,6 @@ public final class WorkspaceController {
     private TerminalSession create(WorkspaceStore.Session profile, boolean add) {
         return create(profile, add, null);
     }
-    private static void rememberAssignedChat(WorkspaceStore.Session p) {
-        if (p.saved && ((p.claudeAgent && "new".equals(p.claudeChat)) ||
-            (p.geminiAgent && "new".equals(p.geminiChat)) ||
-            ("opencode".equals(p.aiAgent) && "new".equals(p.aiChat)))) WorkspaceRestart.bindRecorded(p);
-    }
     private TerminalSession create(WorkspaceStore.Session profile, boolean add, TerminalSession replaced) {
         if (hasPendingEnd(liveFor(profile)) || rejectOccupiedChat(profile)) return null;
         if(profile.restoreReview){editSession(profile,false);return null;}
@@ -2998,9 +2993,6 @@ public final class WorkspaceController {
         SshPasswordBroker broker = null;
         GeminiKeyBroker geminiKeyBroker = null;
         boolean registeredNew=false;
-        // A saved, previously launched provider profile can still have the old "new"
-        // mode alongside its assigned conversation ID. Resume that ID on cold open.
-        if (profile.agentStopV1 || !profile.handle.isEmpty()) rememberAssignedChat(profile);
         String oldCodexRun=profile.codexSocketId, newCodexRun=null, originalHandle=profile.handle;
         String oldGeminiRun=profile.geminiSocketId,oldGeminiThread=profile.geminiThread,oldClaudeRun=profile.claudeSocketId,oldClaudeThread=profile.claudeThread,oldAiRun=profile.aiSocketId,oldAiThread=profile.aiThread,oldAiChat=profile.aiChat;
         String newGeminiRun=null,newClaudeRun=null,newAiRun=null;
@@ -3044,9 +3036,6 @@ public final class WorkspaceController {
             WorkspaceStore.Session adopted = profileFor(session);
             if (adopted != null && adopted != profile) store.sessions.remove(adopted);
             profile.handle = session.mHandle;
-            // The first launch already has its original command line. Remember its
-            // assigned provider ID for the next open of this saved card.
-            rememberAssignedChat(profile);
             if(replacing&&desktopUi!=null)desktopUi.sessionRestarted(beforeRestart,profile);
             profile.updated = System.currentTimeMillis();
             configureAgentOutput(session,profile);
