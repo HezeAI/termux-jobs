@@ -79,4 +79,46 @@ public class AgentLaunchExtractionRegressionTest {
         }
     }
 
+    @Test public void extractAndPrepareFreshAndSavedAgents() throws Exception {
+        String configured = System.getenv("FORK_TEST_TMPDIR");
+        File parent = new File(configured == null || configured.isEmpty() ? System.getProperty("java.io.tmpdir") : configured);
+        assertTrue(parent.isDirectory());
+        File files = new File(parent, UUID.randomUUID().toString().substring(0, 6));
+        assertTrue(files.mkdir());
+        Path setup = Files.createDirectory(AgentPreparation.directory(files).toPath());
+        Files.setPosixFilePermissions(setup, PosixFilePermissions.fromString("---------"));
+        Context context = new ContextWrapper(RuntimeEnvironment.application) {
+            @Override public File getFilesDir() { return files; }
+        };
+        for (String agent : new String[]{"codex", "claude", "gemini", "antigravity", "opencode"}) {
+            for (boolean saved : new boolean[]{false, true}) {
+                WorkspaceStore.Session p = new WorkspaceStore.Session();
+                p.environment = agent.equals("codex") ? "codex" : "ubuntu";
+                p.codexEnvironment = "ubuntu-ai";
+                p.saved = saved;
+                if (agent.equals("claude")) { p.claudeAgent=true; if(saved) p.claudeChat="id"; }
+                if (agent.equals("gemini") || agent.equals("antigravity")) {
+                    p.geminiAgent=true; p.geminiAuth=agent.equals("antigravity") ? "antigravity" : "api";
+                    if(saved) p.geminiChat="id";
+                }
+                if (agent.equals("opencode")) { p.aiAgent="opencode"; if(saved) p.aiChat="resume"; }
+                if (agent.equals("codex") && saved) { p.codexChat="id"; p.codexThread=UUID.randomUUID().toString(); }
+                try {
+                    AgentPreparation.prepare(context);
+                    assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(setup));
+                    if(p.geminiAgent || p.claudeAgent) AgentInstructions.prepare(context);
+                    if(p.geminiAgent) GeminiCli.prepare(context,p);
+                    if(p.claudeAgent) ClaudeCode.prepare(context);
+                    if(p.aiAgent.equals("opencode")) { AiAgents.prepare(context); AiAgents.prepareLaunch(p); }
+                    if(p.environment.equals("codex")) { CodexSessionShell.prepareBridge(context); CodexChatControl.prepare(context,p); }
+                    File rc=SessionShell.prepare(files,p);
+                    assertTrue(rc.isFile());
+                    assertTrue(Files.size(rc.toPath()) > 0);
+                    assertTrue(new File(SessionShell.directory(files,p.id),"ubuntu-bashrc").isFile());
+                } catch (Exception e) {
+                    throw new AssertionError(agent + " saved=" + saved + " extraction/preparation failed", e);
+                }
+            }
+        }
+    }
 }
