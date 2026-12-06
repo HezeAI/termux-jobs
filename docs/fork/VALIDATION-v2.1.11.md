@@ -18,6 +18,12 @@ and has not been tested on the phone. Production source is
 - Focused debug JVM tests passed: 70 tests across six classes, with no failures
   or skips. They include 56 AgentChatUi tests, eight timeline tests, Reasoning
   scrolling and live pagination, agent preparation, peer and saved-chat checks.
+- The initial GitHub debug CI runs each recorded one failure out of 1,902 tests
+  and nine skips. An older view fixture still cast Reasoning to the previous
+  text chip. The follow-up updates that fixture to exercise the compact row and
+  preserve the original event and streamed-message checks. APK inputs are
+  unchanged. [Initial default-branch run](https://github.com/HezeAI/termux-jobs/actions/runs/47669448401) ·
+  [Initial release-branch run](https://github.com/HezeAI/termux-jobs/actions/runs/47669448384).
 - The release build and two final signed-file audits passed. The ARM64 APK is
   40,779,525 bytes with SHA-256
   `779f75f9ddcca25e30ce49b6fb3def50be251e3970385a2eb55a8ddac58b3650`.

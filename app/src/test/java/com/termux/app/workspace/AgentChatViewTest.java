@@ -14,12 +14,26 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class) @Config(sdk=28,application=Application.class)
 public class AgentChatViewTest {
  private JSONObject row(String key,String kind,String body)throws Exception{return new JSONObject().put("key",key).put("kind",kind).put("body",body).put("message","msg_one").put("part",key);}
- @Test public void streamedTextUpdatesOnlyItsViewAndChipsOpenTheirOwnData()throws Exception{
-  Activity a=Robolectric.buildActivity(Activity.class).setup().get();AtomicReference<JSONObject> opened=new AtomicReference<>();AgentChatView view=new AgentChatView(a,opened::set,()->{},()->{},()->{},()->{});a.setContentView(view);
-  view.assistantName("OpenCode");JSONObject thought=row("thought","reasoning","private reasoning"),answer=row("answer","text","first");view.rows(Arrays.asList(thought,answer),false);
-  View chip=view.timeline.getChildAt(1),text=view.timeline.getChildAt(2);assertTrue(((TextView)chip).getText().toString().contains("Thinking")||((TextView)chip).getText().toString().contains("Рассуждение"));assertFalse(((TextView)chip).getText().toString().contains("private reasoning"));chip.performClick();assertEquals("private reasoning",opened.get().getString("body"));
+ @Test public void streamedTextUpdatesOnlyItsViewAndReasoningOpensItsOwnData()throws Exception{
+  Activity activity=Robolectric.buildActivity(Activity.class).setup().get();
+  AtomicReference<JSONObject> opened=new AtomicReference<>();
+  AgentChatView view=new AgentChatView(activity,opened::set,()->{},()->{},()->{},()->{});
+  activity.setContentView(view);view.assistantName("OpenCode");
+  JSONObject thought=row("thought","reasoning","Inspecting the workspace");
+  JSONObject answer=row("answer","text","first");
+  view.rows(Arrays.asList(thought,answer),false);
+
+  AgentCompactActionView reasoning=(AgentCompactActionView)view.timeline.getChildAt(1);
+  AgentMarkdownView text=(AgentMarkdownView)view.timeline.getChildAt(2);
+  assertEquals("Inspecting the workspace",reasoning.item.title.getText().toString());
+  reasoning.item.performClick();assertSame(thought,opened.get());
   opened.set(null);text.performClick();assertNull(opened.get());
-  answer.put("body","second");view.rows(Arrays.asList(thought,answer),false);assertSame(chip,view.timeline.getChildAt(1));assertSame(text,view.timeline.getChildAt(2));assertEquals("OpenCode",((TextView)((android.view.ViewGroup)((android.view.ViewGroup)text).getChildAt(0)).getChildAt(0)).getText().toString());assertEquals("second",((TextView)((android.view.ViewGroup)text).getChildAt(1)).getText().toString());assertSame(view.requests,view.timeline.getChildAt(3));
+
+  answer.put("body","second");view.rows(Arrays.asList(thought,answer),false);
+  assertSame(reasoning,view.timeline.getChildAt(1));assertSame(text,view.timeline.getChildAt(2));
+  assertEquals("OpenCode",((TextView)((android.view.ViewGroup)text.getChildAt(0)).getChildAt(0)).getText().toString());
+  assertEquals("second",((TextView)text.getChildAt(1)).getText().toString());
+  assertSame(view.requests,view.timeline.getChildAt(3));
  }
  @Test public void assistantToolbarCopiesLatestRawMessageAndCode()throws Exception{
   Activity activity=Robolectric.buildActivity(Activity.class).setup().get();
