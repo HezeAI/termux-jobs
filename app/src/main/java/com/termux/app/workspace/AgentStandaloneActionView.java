@@ -6,6 +6,7 @@ import org.json.JSONObject;
 final class AgentStandaloneActionView extends LinearLayout {
  private final AgentChatView owner;
  final TextView heading,state;
+ private int lastGlyph;
  private JSONObject row=new JSONObject();
  AgentStandaloneActionView(AgentChatView owner){
   super(owner.getContext());this.owner=owner;setOrientation(VERTICAL);setMinimumHeight(owner.dp(48));setBackground(WorkspaceRipple.background(getContext(),null,12));
@@ -20,7 +21,16 @@ final class AgentStandaloneActionView extends LinearLayout {
   if(compact)title=owner.tr("Сжатие контекста","Context compaction")+" • "+(CodexActionTimeline.running(row)?owner.tr("выполняется","in progress"):row.optString("status").equals("completed")?owner.tr("выполнено","completed"):owner.tr("не завершено","not completed"));
   boolean completed=CodexActionTimeline.status(row).equals("completed")&&!CodexActionTimeline.failed(row);
   state.setVisibility(compact||completed?GONE:VISIBLE);
-  android.graphics.drawable.Drawable icon=getContext().getDrawable(compact?com.termux.R.drawable.workspace_compact:row.optString("toolType").equals("mcpToolCall")?com.termux.R.drawable.workspace_mcp:agent?com.termux.R.drawable.workspace_ai_agent:com.termux.R.drawable.workspace_globe).mutate();icon.setTint(WorkspaceDialogs.MUTED);icon.setBounds(0,0,owner.dp(20),owner.dp(20));heading.setCompoundDrawablesRelative(icon,null,null,null);heading.setCompoundDrawablePadding(owner.dp(8));
+  boolean tool = row.optString("toolType").equals("mcpToolCall");
+  int glyph = compact ? com.termux.R.drawable.workspace_compact : tool ? com.termux.R.drawable.workspace_mcp
+      : agent ? com.termux.R.drawable.sidebar_phosphor_robot : com.termux.R.drawable.sidebar_phosphor_globe;
+  int color = compact ? 0xff73cdd9 : agent ? 0xff8fc4ff : 0xffc7abea;
+  int plate = compact ? 0xff203036 : agent ? 0xff1a293c : 0xff2b2337;
+  if(lastGlyph!=glyph){
+   heading.setCompoundDrawablesRelative(WorkspaceIconButton.tile(getContext(),glyph,color,plate,24,16),null,null,null);
+   heading.setCompoundDrawablePadding(owner.dp(8));
+   lastGlyph=glyph;
+  }
   heading.setText(title+" ›");state.setText(AgentActionPresentation.state(row,WorkspaceLanguage.code(getContext()).equals("ru")));setContentDescription(state.getVisibility()==GONE?title:title+". "+state.getText());
  }
 }

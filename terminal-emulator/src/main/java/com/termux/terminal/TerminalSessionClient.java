@@ -13,6 +13,8 @@ public interface TerminalSessionClient {
 
     void onSessionFinished(TerminalSession finishedSession);
 
+    default void onSessionWaitFailed(TerminalSession session) {}
+
     void onCopyTextToClipboard(TerminalSession session, String text);
 
     void onPasteTextFromClipboard(TerminalSession session);

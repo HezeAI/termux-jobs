@@ -617,6 +617,7 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
 
 
 
+    private final java.util.Map<MenuItem,TerminalSession> mContextKillOwners = new java.util.WeakHashMap<>();
     @Override
     public void onCreateContextMenu(ContextMenu menu, View v, ContextMenuInfo menuInfo) {
         TerminalSession currentSession = getCurrentSession();
@@ -633,7 +634,8 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
         if (autoFillEnabled)
             menu.add(Menu.NONE, CONTEXT_MENU_AUTOFILL_PASSWORD, Menu.NONE, R.string.action_autofill_password);
         menu.add(Menu.NONE, CONTEXT_MENU_RESET_TERMINAL_ID, Menu.NONE, R.string.action_reset_terminal);
-        menu.add(Menu.NONE, CONTEXT_MENU_KILL_PROCESS_ID, Menu.NONE, getResources().getString(R.string.action_kill_process, getCurrentSession().getPid())).setEnabled(currentSession.isRunning());
+        MenuItem killItem=menu.add(Menu.NONE, CONTEXT_MENU_KILL_PROCESS_ID, Menu.NONE, getResources().getString(R.string.action_kill_process, currentSession.getPid())).setEnabled(currentSession.isRunning());
+        mContextKillOwners.put(killItem,currentSession);
         menu.add(Menu.NONE, CONTEXT_MENU_STYLING_ID, Menu.NONE, R.string.action_style_terminal);
         menu.add(Menu.NONE, CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON, Menu.NONE, R.string.action_toggle_keep_screen_on).setCheckable(true).setChecked(mPreferences.shouldKeepScreenOn());
         menu.add(Menu.NONE, CONTEXT_MENU_HELP_ID, Menu.NONE, R.string.action_open_help);
@@ -672,7 +674,11 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
                 onResetTerminalSession(session);
                 return true;
             case CONTEXT_MENU_KILL_PROCESS_ID:
-                showKillSessionDialog(session);
+                TerminalSession captured=mContextKillOwners.remove(item);
+                if(captured==null||mTermuxService==null||mTermuxService.getIndexOfSession(captured)<0)return true;
+                if(captured.hasWorkspaceRunBinding()){
+                    if(mWorkspace==null||!mWorkspace.closeCapturedTerminal(captured))showToast("Session unavailable",true);
+                }else showKillSessionDialog(captured);
                 return true;
             case CONTEXT_MENU_STYLING_ID:
                 showStylingDialog();
@@ -709,7 +715,7 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
         b.setMessage(R.string.title_confirm_kill_process);
         b.setPositiveButton(android.R.string.yes, (dialog, id) -> {
             dialog.dismiss();
-            session.finishIfRunning();
+            if(mTermuxService!=null&&mTermuxService.getIndexOfSession(session)>=0&&!session.hasWorkspaceRunBinding())session.finishIfRunning();
         });
         b.setNegativeButton(android.R.string.no, null);
         b.show();
@@ -867,8 +873,16 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
         return mWorkspace != null && mWorkspace.isBaseTerminal(session);
     }
 
+    public void onWorkspaceSessionWaitFailed(TerminalSession session) {
+        if (mWorkspace != null) mWorkspace.onWaitFailed(session);
+    }
+
     public boolean onWorkspaceSessionFinished(TerminalSession session) {
         return mWorkspace != null && mWorkspace.onFinished(session);
+    }
+
+    public boolean mayRemoveWorkspaceSession(TerminalSession session) {
+        return !session.hasWorkspaceRunBinding() || mWorkspace != null && mWorkspace.mayRemoveFinishedSession(session);
     }
 
 

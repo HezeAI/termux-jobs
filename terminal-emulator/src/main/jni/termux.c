@@ -1,11 +1,19 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <jni.h>
+#include <limits.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <poll.h>
 #include <sys/wait.h>
 #include <termios.h>
 #include <unistd.h>
@@ -22,12 +30,42 @@ static int throw_runtime_exception(JNIEnv* env, char const* message)
     return -1;
 }
 
+// Called in the forked child before exec. Avoid allocation and stdio here.
+static int64_t child_start_time(void)
+{
+    int fd = open("/proc/self/stat", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    char stat[4096]; ssize_t n;
+    do { n = read(fd, stat, sizeof(stat) - 1); } while (n < 0 && errno == EINTR);
+    close(fd);
+    if (n <= 0) return -1;
+    stat[n] = 0;
+    char *end = strrchr(stat, ')');
+    if (!end) return -1;
+    char *p = end + 1;
+    // Field 3 is the first after the command; starttime is field 22.
+    for (int field = 3; field < 22; field++) {
+        while (*p == ' ') p++;
+        if (!*p) return -1;
+        while (*p && *p != ' ') p++;
+    }
+    while (*p == ' ') p++;
+    int64_t value = 0; int digits = 0;
+    while (*p >= '0' && *p <= '9') {
+        int digit = *p++ - '0';
+        if (value > (INT64_MAX - digit) / 10) return -1;
+        value = value * 10 + digit; digits++;
+    }
+    return digits && value > 0 && (*p == ' ' || *p == '\n' || *p == 0) ? value : -1;
+}
+
 static int create_subprocess(JNIEnv* env,
         char const* cmd,
         char const* cwd,
         char* const argv[],
         char** envp,
         int* pProcessId,
+        int64_t* pStartTime,
         jint rows,
         jint columns,
         jint cell_width,
@@ -62,13 +100,30 @@ static int create_subprocess(JNIEnv* env,
     struct winsize sz = { .ws_row = (unsigned short) rows, .ws_col = (unsigned short) columns, .ws_xpixel = (unsigned short) (columns * cell_width), .ws_ypixel = (unsigned short) (rows * cell_height)};
     ioctl(ptm, TIOCSWINSZ, &sz);
 
+    int birthChannel[2];
+    if (socketpair(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0, birthChannel) != 0) birthChannel[0] = birthChannel[1] = -1;
     pid_t pid = fork();
     if (pid < 0) {
+        if (birthChannel[0] >= 0) { close(birthChannel[0]); close(birthChannel[1]); }
         return throw_runtime_exception(env, "Fork failed");
     } else if (pid > 0) {
         *pProcessId = (int) pid;
+        if (birthChannel[0] >= 0) {
+            close(birthChannel[1]);
+            int64_t birth = -1;
+            struct pollfd report = { .fd = birthChannel[0], .events = POLLIN };
+            ssize_t got = poll(&report, 1, 100) > 0 ? recv(birthChannel[0], &birth, sizeof(birth), MSG_DONTWAIT) : -1;
+            close(birthChannel[0]);
+            if (got == sizeof(birth) && birth > 0) *pStartTime = birth;
+        }
         return ptm;
     } else {
+        if (birthChannel[1] >= 0) {
+            close(birthChannel[0]);
+            int64_t birth = child_start_time(); ssize_t written;
+            do { written = send(birthChannel[1], &birth, sizeof(birth), MSG_NOSIGNAL | MSG_DONTWAIT); } while (written < 0 && errno == EINTR);
+            close(birthChannel[1]);
+        }
         // Clear signals which the Android java process may have blocked:
         sigset_t signals_to_unblock;
         sigfillset(&signals_to_unblock);
@@ -121,12 +176,14 @@ JNIEXPORT jint JNICALL Java_com_termux_terminal_JNI_createSubprocess(
         jstring cwd,
         jobjectArray args,
         jobjectArray envVars,
-        jintArray processIdArray,
+        jlongArray processIdArray,
         jint rows,
         jint columns,
         jint cell_width,
         jint cell_height)
 {
+    if (!processIdArray || (*env)->GetArrayLength(env, processIdArray) < 2)
+        return throw_runtime_exception(env, "Expected PID and start-time output slots");
     jsize size = args ? (*env)->GetArrayLength(env, args) : 0;
     char** argv = NULL;
     if (size > 0) {
@@ -158,9 +215,10 @@ JNIEXPORT jint JNICALL Java_com_termux_terminal_JNI_createSubprocess(
     }
 
     int procId = 0;
+    int64_t birth = -1;
     char const* cmd_cwd = (*env)->GetStringUTFChars(env, cwd, NULL);
     char const* cmd_utf8 = (*env)->GetStringUTFChars(env, cmd, NULL);
-    int ptm = create_subprocess(env, cmd_utf8, cmd_cwd, argv, envp, &procId, rows, columns, cell_width, cell_height);
+    int ptm = create_subprocess(env, cmd_utf8, cmd_cwd, argv, envp, &procId, &birth, rows, columns, cell_width, cell_height);
     (*env)->ReleaseStringUTFChars(env, cmd, cmd_utf8);
     (*env)->ReleaseStringUTFChars(env, cmd, cmd_cwd);
 
@@ -173,10 +231,11 @@ JNIEXPORT jint JNICALL Java_com_termux_terminal_JNI_createSubprocess(
         free(envp);
     }
 
-    int* pProcId = (int*) (*env)->GetPrimitiveArrayCritical(env, processIdArray, NULL);
+    jlong* pProcId = (jlong*) (*env)->GetPrimitiveArrayCritical(env, processIdArray, NULL);
     if (!pProcId) return throw_runtime_exception(env, "JNI call GetPrimitiveArrayCritical(processIdArray, &isCopy) failed");
 
-    *pProcId = procId;
+    pProcId[0] = procId;
+    pProcId[1] = birth;
     (*env)->ReleasePrimitiveArrayCritical(env, processIdArray, pProcId, 0);
 
     return ptm;
@@ -200,16 +259,55 @@ JNIEXPORT void JNICALL Java_com_termux_terminal_JNI_setPtyUTF8Mode(JNIEnv* TERMU
 
 JNIEXPORT jint JNICALL Java_com_termux_terminal_JNI_waitFor(JNIEnv* TERMUX_UNUSED(env), jclass TERMUX_UNUSED(clazz), jint pid)
 {
-    int status;
-    waitpid(pid, &status, 0);
-    if (WIFEXITED(status)) {
-        return WEXITSTATUS(status);
-    } else if (WIFSIGNALED(status)) {
-        return -WTERMSIG(status);
+    if (pid <= 0) return INT_MIN;
+    siginfo_t info = {0};
+    int result;
+    do {
+        result = waitid(P_PID, (id_t) pid, &info, WEXITED | WNOWAIT);
+    } while (result == -1 && errno == EINTR);
+    // Keep in sync with JNI.WAIT_FAILED. Do not reap until Java has disabled
+    // signaling this PID under the session lock.
+    if (result != 0 || info.si_pid != pid) return INT_MIN;
+    if (info.si_code == CLD_EXITED) {
+        return info.si_status;
+    } else if (info.si_code == CLD_KILLED || info.si_code == CLD_DUMPED) {
+        return -info.si_status;
     } else {
-        // Should never happen - waitpid(2) says "One of the first three macros will evaluate to a non-zero (true) value".
-        return 0;
+        return INT_MIN;
     }
+}
+
+// The PTY's controlling session is bound by the kernel to this terminal.
+JNIEXPORT jint JNICALL Java_com_termux_terminal_JNI_ptySessionId(JNIEnv* TERMUX_UNUSED(env), jclass TERMUX_UNUSED(clazz), jint fd)
+{
+    pid_t sid = -1;
+    if (fd < 0 || ioctl(fd, TIOCGSID, &sid) < 0 || sid <= 0) return -1;
+    return (jint) sid;
+}
+
+JNIEXPORT jint JNICALL Java_com_termux_terminal_JNI_childState(JNIEnv* TERMUX_UNUSED(env), jclass TERMUX_UNUSED(clazz), jint pid)
+{
+    if (pid <= 0) return 0;
+    siginfo_t info = {0};
+    int result;
+    do {
+        result = waitid(P_PID, (id_t) pid, &info, WEXITED | WNOWAIT | WNOHANG);
+    } while (result == -1 && errno == EINTR);
+    if (result != 0) return 0;
+    if (info.si_pid == 0) return 1;
+    if (info.si_pid == pid && (info.si_code == CLD_EXITED || info.si_code == CLD_KILLED || info.si_code == CLD_DUMPED)) return 2;
+    return 0;
+}
+
+JNIEXPORT jboolean JNICALL Java_com_termux_terminal_JNI_reap(JNIEnv* TERMUX_UNUSED(env), jclass TERMUX_UNUSED(clazz), jint pid)
+{
+    if (pid <= 0) return JNI_FALSE;
+    int status;
+    pid_t result;
+    do {
+        result = waitpid(pid, &status, WNOHANG);
+    } while (result == -1 && errno == EINTR);
+    return result == pid ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL Java_com_termux_terminal_JNI_close(JNIEnv* TERMUX_UNUSED(env), jclass TERMUX_UNUSED(clazz), jint fileDescriptor)

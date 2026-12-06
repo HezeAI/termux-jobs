@@ -64,7 +64,7 @@ final class ClaudeCode {
             int i=entry.indexOf('=');if(i>0)pb.environment().put(entry.substring(0,i),entry.substring(i+1));
         }
         pb.redirectOutput(new File("/dev/null"));pb.redirectError(new File("/dev/null"));
-        Process p=pb.start();try {if(!p.waitFor(7,TimeUnit.SECONDS))throw new IOException("Claude stop timeout");}
+        Process p=pb.start();try {if(!p.waitFor(7,TimeUnit.SECONDS))throw new IOException("Claude stop timeout");if(p.exitValue()!=0)throw new IOException("Claude stop unconfirmed");}
         finally {p.destroy();}
     }
 }

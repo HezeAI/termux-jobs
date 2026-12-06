@@ -90,14 +90,63 @@ final class CodexRpc implements AutoCloseable {
         final File socket = CodexSessionShell.socket(files, profile);
         return () -> stopOwnedSocket(socket);
     }
-    private static void stopOwnedSocket(File socket) {
+    /** Best-effort notification of this run, separate from the terminal's verified native exit. */
+    static boolean requestOwnedStop(File files, WorkspaceStore.Session captured) {
+        if (captured.codexRunV4 && (stopConfirmed(files,captured) || cancelNeverStarted(files,captured))) return true;
+        return stopOwnedSocket(CodexSessionShell.socket(files,captured)) && stopConfirmed(files,captured);
+    }
+    static java.util.function.BooleanSupplier ownedStopConfirmed(File files, WorkspaceStore.Session profile) {
+        final File socket = CodexSessionShell.socket(files, profile);
+        final boolean chat=profile.codexChatV4;
+        return () -> stopOwnedSocketV4(socket)&&awaitChatExit(socket,chat);
+    }
+    static java.util.function.BooleanSupplier awaitStopConfirmed(File files, WorkspaceStore.Session profile) {
+        final File socket=CodexSessionShell.socket(files,profile);
+        final boolean chat=profile.codexChatV4;
+        return () -> awaitExitReceipt(socket)&&awaitChatExit(socket,chat);
+    }
+    static boolean stopConfirmed(File files, WorkspaceStore.Session profile) {
+        File socket=CodexSessionShell.socket(files,profile);
+        return (validExitReceipt(new File(socket.getAbsolutePath()+".v4-exited"))||validCancelledStart(new File(socket.getAbsolutePath()+".v4-start"))||CodexRunEvidence.departed(socket))&&chatConfirmed(socket,profile.codexChatV4);
+    }
+    private static boolean chatConfirmed(File socket,boolean chat){return !chat||validExitReceipt(new File(socket.getAbsolutePath()+".v4-chat-exited"))||validCancelledStart(new File(socket.getAbsolutePath()+".v4-chat-start"));}
+    private static boolean awaitChatExit(File socket,boolean chat){if(!chat)return true;if(chatConfirmed(socket,true)||CodexRunEvidence.cancelChatNeverStarted(socket))return true;try{long until=android.os.SystemClock.elapsedRealtime()+12000;while(!chatConfirmed(socket,true)&&android.os.SystemClock.elapsedRealtime()<until)Thread.sleep(50);return chatConfirmed(socket,true);}catch(InterruptedException e){Thread.currentThread().interrupt();return false;}}
+    private static boolean validCancelledStart(File receipt) {
+        try(FileInputStream in=new FileInputStream(receipt)){return in.read()=='C'&&in.read()==-1;}catch(IOException unavailable){return false;}
+    }
+    static boolean cancelNeverStarted(File files, WorkspaceStore.Session profile) {
+        File socket=CodexSessionShell.socket(files,profile);
+        boolean server=validExitReceipt(new File(socket+".v4-exited"))||validCancelledStart(new File(socket+".v4-start"))||CodexRunEvidence.departed(socket)||CodexRunEvidence.cancelNeverStarted(socket);
+        boolean chat=!profile.codexChatV4||chatConfirmed(socket,true)||CodexRunEvidence.cancelChatNeverStarted(socket);
+        return server&&chat;
+    }
+    private static boolean validExitReceipt(File receipt) {
+        try(FileInputStream in=new FileInputStream(receipt)){return in.read()=='x'&&in.read()==-1;}catch(IOException unavailable){return false;}
+    }
+    private static boolean stopOwnedSocket(File socket) {
         File marker = new File(socket.getAbsolutePath() + ".stop"); File stopped = new File(socket.getAbsolutePath() + ".stopped");
         try {
             try (FileOutputStream out = new FileOutputStream(marker)) { out.write(1); }
-            long until = System.currentTimeMillis() + 1500;
-            while (!stopped.exists() && System.currentTimeMillis() < until) Thread.sleep(50);
+            long until = android.os.SystemClock.elapsedRealtime() + 1500;
+            while (!stopped.exists() && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(50);
             // Only the launcher's watcher knows and signals the PID it created. No PID inference across proot.
-        } catch (Exception unavailable) { /* Finishing the terminal must still work. */ }
+            return stopped.isFile();
+        } catch (Exception unavailable) { return false; }
+    }
+    private static boolean stopOwnedSocketV4(File socket) {
+        File marker=new File(socket.getAbsolutePath()+".stop");
+        try {
+            try(FileOutputStream out=new FileOutputStream(marker)){out.write(1);}
+            return awaitExitReceipt(socket);
+        } catch(Exception unavailable){return false;}
+    }
+    private static boolean awaitExitReceipt(File socket) {
+        File exited=new File(socket.getAbsolutePath()+".v4-exited");
+        try {
+            long until=android.os.SystemClock.elapsedRealtime()+12000;
+            while(!validExitReceipt(exited)&&android.os.SystemClock.elapsedRealtime()<until)Thread.sleep(50);
+            return validExitReceipt(exited)||CodexRunEvidence.departed(socket);
+        } catch(Exception unavailable){return false;}
     }
     private CodexRpc(boolean websocket) { this.websocket = websocket; }
     private void initialize() throws Exception {

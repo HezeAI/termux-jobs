@@ -139,6 +139,7 @@ final class AgentChatView extends LinearLayout {
             }
             @Override protected void onScrollChanged(int l,int t,int oldL,int oldT){
                 super.onScrollChanged(l,t,oldL,oldT);
+                if(android.os.Build.VERSION.SDK_INT>=33)WorkspaceGlass.refresh(getContext());
                 if(newest==null)return;
                 updateNewest();
                 if(historyPinned&&manualScrolling()&&t>oldT&&nearBottom()){
@@ -365,7 +366,7 @@ final class AgentChatView extends LinearLayout {
                         boolean isApk=a.optString("type").equals("apk");
                         card.setOrientation(HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);
                         LinearLayout badge=new LinearLayout(getContext());badge.setOrientation(VERTICAL);badge.setGravity(Gravity.CENTER);
-                        ImageView icon=new ImageView(getContext());icon.setImageResource(isApk?com.termux.R.drawable.workspace_apk:com.termux.R.drawable.workspace_server_file);badge.addView(icon,new LayoutParams(dp(36),dp(36)));
+                        ImageView icon=new ImageView(getContext());icon.setImageDrawable(WorkspaceIconButton.menuTile(getContext(),isApk?com.termux.R.drawable.workspace_apk:com.termux.R.drawable.workspace_server_file,36,24));badge.addView(icon,new LayoutParams(dp(36),dp(36)));
                         TextView apk=label(isApk?"APK":ChatAttachments.badge(a.optString("name")),11);apk.setGravity(Gravity.CENTER);badge.addView(apk);card.addView(badge,new LayoutParams(dp(72),-2));
                         LinearLayout info=new LinearLayout(getContext());info.setOrientation(VERTICAL);TextView filename=label(a.optString("name","APK"),13);filename.setMaxLines(2);info.addView(filename);
                         TextView detail=label(android.text.format.Formatter.formatFileSize(getContext(),a.optLong("bytes"))+(isApk?" · SHA-256: "+tr("подготовка…","preparing…"):""),11);info.addView(detail);card.addView(info,new LayoutParams(0,-2,1));if(isApk)apkDetails.accept(a,detail);
@@ -430,7 +431,7 @@ final class AgentChatView extends LinearLayout {
         for(String key:arriving)land(views.get(key));
         older.setVisibility(hasOlder?VISIBLE:GONE);
         scaleContent();
-        if(changed){if(bottom)followLayout=true;followNextRows=false;queuePosition(bottom?new Position(null,0,0,true):new Position(held.anchor,held.offset,held.y,false,held.step));}
+        if(changed){if(bottom)followLayout=true;followNextRows=false;queuePosition(bottom?new Position(null,0,0,true):new Position(held.anchor,held.offset,held.y,false,held.step));WorkspaceGlass.refresh(getContext());}
     }
     private TextView deliveryCaption(JSONObject row){
         AgentMessageDelivery delivery=new AgentMessageDelivery(row.optJSONObject("deliveryReceipt"));TextView caption=label(delivery.caption(WorkspaceLanguage.code(getContext()).equals("ru")),11);caption.setTextColor(delivery.accepted?WorkspaceDialogs.ACCENT:delivery.state.equals("rejected")?0xffff8895:0xffffc168);caption.setTag("delivery-"+row.optString("key"));

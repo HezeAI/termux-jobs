@@ -76,7 +76,8 @@ final class CodexActionsView extends LinearLayout {
             String meta=state+"\n"+type;
             long start=AgentTimelineSummary.start(row);if(start>0)meta+="\n"+owner.tr("Начало: ","Started: ")+AgentMessageTime.timelineTime(start);
             item.update(marker+command,row.optString("command",AgentTimelineSummary.path(row)),meta,CodexActionTimeline.failed(row)&&!AgentTimelineSummary.neutral(row)?0xffffb08f:0xfff0f0ee);
-            ((AgentActionTextView)item.title).present(marker+command,CodexActionTimeline.running(row));
+            item.icon(row);
+            item.title.present(marker+command,CodexActionTimeline.running(row));
             item.setContentDescription(command+". "+state+". "+owner.tr("Открыть действие и подробности","Open action and details"));
             if(item.getParent()==null)steps.addView(item,i);else if(steps.indexOfChild(item)!=i){steps.removeView(item);steps.addView(item,i);}
         }
@@ -95,7 +96,8 @@ final class CodexActionsView extends LinearLayout {
     String readingStep(int y){if(steps.getVisibility()!=VISIBLE||y<steps.getTop())return null;for(int i=0;i<steps.getChildCount();i++){ActionRow item=(ActionRow)steps.getChildAt(i);if(steps.getTop()+item.getBottom()>y)for(Map.Entry<String,ActionRow> e:entries.entrySet())if(e.getValue()==item)return e.getKey();}return null;}
 
     static final class ActionRow extends LinearLayout {
-        final TextView title,command,meta;
+        final AgentActionTextView title;
+        final TextView command,meta;
         ActionRow(AgentChatView owner){
             super(owner.getContext());setOrientation(VERTICAL);
             title=new AgentActionTextView(getContext());title.setTextSize(13);title.setTypeface(Typeface.DEFAULT,Typeface.NORMAL);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setTag("timeline-action-title");title.setPadding(owner.dp(8),owner.dp(10),owner.dp(8),owner.dp(10));
@@ -111,12 +113,12 @@ final class CodexActionsView extends LinearLayout {
             title.setTextColor(color);
         }
         void icon(JSONObject row){
-            int resource=AgentTimelineSummary.kind(row)==AgentTimelineSummary.Kind.COMMAND?com.termux.R.drawable.workspace_terminal:
-                AgentTimelineSummary.kind(row)==AgentTimelineSummary.Kind.READ?com.termux.R.drawable.workspace_server_file:
-                AgentTimelineSummary.knownOther(row)?com.termux.R.drawable.workspace_search:com.termux.R.drawable.workspace_server_file;
-            android.graphics.drawable.Drawable icon=getContext().getDrawable(resource).mutate();icon.setTint(WorkspaceDialogs.MUTED);
-            int size=(int)(18*getResources().getDisplayMetrics().density+.5f);icon.setBounds(0,0,size,size);
-            title.setCompoundDrawables(icon,null,null,null);title.setCompoundDrawablePadding(size/2);
+            AgentTimelineSummary.Kind kind = AgentTimelineSummary.kind(row);
+            boolean shell = kind == AgentTimelineSummary.Kind.COMMAND;
+            int resource = shell ? com.termux.R.drawable.sidebar_phosphor_terminal_window
+                : kind == AgentTimelineSummary.Kind.OTHER && AgentTimelineSummary.knownOther(row)
+                    ? com.termux.R.drawable.sidebar_phosphor_magnifying_glass : com.termux.R.drawable.workspace_server_file;
+            title.actionTile(resource, shell ? 0xff9be3bc : 0xffb5c2d0, shell ? 0xff1c3429 : 0xff282d32);
         }
         CharSequence text(){return title.getText()+"\n"+command.getText()+"\n"+meta.getText();}
     }

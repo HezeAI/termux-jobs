@@ -50,8 +50,8 @@ android {
         ndk { abiFilters "arm64-v8a" }
         minSdkVersion project.properties.minSdkVersion.toInteger()
         targetSdkVersion project.properties.targetSdkVersion.toInteger()
-        versionCode 1549
-        versionName "2.1.9"
+        versionCode 1560
+        versionName "2.1.10"
         buildConfigField 'String', 'JOBS_PROJECT_GIT_EXECUTABLE', groovy.json.JsonOutput.toJson(projectGit)
         buildConfigField 'String', 'JOBS_PROJECT_GIT_SHA256', groovy.json.JsonOutput.toJson(projectGitDigest)
 

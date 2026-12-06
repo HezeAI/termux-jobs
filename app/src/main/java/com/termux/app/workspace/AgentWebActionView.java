@@ -21,7 +21,9 @@ final class AgentWebActionView extends LinearLayout {
   title=text.isEmpty()?owner.tr("Действие в интернете · подробности","Web action · details"):text;
   boolean failed=CodexActionTimeline.failed(row);if(failed)title=state+" · "+title;
   heading.setTextColor(failed?0xffffb08f:0xfff0f0ee);
-  android.graphics.drawable.Drawable icon=getContext().getDrawable(search?com.termux.R.drawable.workspace_search:com.termux.R.drawable.workspace_globe).mutate();icon.setTint(failed?0xffffb08f:WorkspaceDialogs.MUTED);icon.setBounds(0,0,owner.dp(20),owner.dp(20));heading.setCompoundDrawablesRelative(icon,null,null,null);heading.setCompoundDrawablePadding(owner.dp(8));
+  heading.actionTile(search ? com.termux.R.drawable.sidebar_phosphor_magnifying_glass : com.termux.R.drawable.sidebar_phosphor_globe,
+      failed ? 0xffffb08f : search ? 0xff8fc4ff : 0xffc7abea,
+      failed ? 0xff382823 : search ? 0xff1a293c : 0xff2b2337);
   setContentDescription(title+". "+state+". "+owner.tr("Открыть действие и подробности","Open action and details"));refreshRunning();
  }
  void screenActive(boolean value){active=value;refreshRunning();}

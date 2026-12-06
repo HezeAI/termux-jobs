@@ -635,6 +635,9 @@ function listen(server, address) {
 async function serve(root, sock, session, executable, model = '', options = {}) {
     if (![root, sock, executable].every(p => typeof p === 'string' && path.isAbsolute(p)) ||
         !validSession(session) || !(model === '' || /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(model))) throw Error('Invalid configuration');
+    fs.writeFileSync(sock+'.helper-start','L',{mode:0o600,flag:'wx'});
+    let lease,serverForFailure,workerMayStart=false;
+    try {
     fs.accessSync(executable, fs.constants.X_OK);
     process.umask(0o077);
     fs.mkdirSync(root, {recursive: true, mode: 0o700});
@@ -642,9 +645,10 @@ async function serve(root, sock, session, executable, model = '', options = {}) 
     const file = path.join(stateRoot, session + '.json');
     // A private per-run socket serves the UI. This separate kernel-held lease
     // prevents two adapters for the same conversation alias from writing it.
-    const lease = net.createServer(connection => connection.destroy());
+    lease = net.createServer(connection => connection.destroy());
     const leaseName = '\0jobs-agy-' + createHash('sha256').update(file).digest('hex');
     await listen(lease, leaseName);
+    let completed = false;
     try {
         const chat = new AntigravityChat(file, session, executable, model, options);
         const parent = process.ppid;
@@ -663,10 +667,11 @@ async function serve(root, sock, session, executable, model = '', options = {}) 
             connection.on('error', () => {});
             readRequest(connection, 65536).then(async q => {
                 const result = await chat.command(q);
+                if (result.stopped) {shutdown();await chat.worker?.closed;result.stopConfirmed=true;}
                 connection.end(JSON.stringify({ok: true, ...result}) + '\n');
-                if (result.stopped) shutdown();
             }).catch(() => connection.end(JSON.stringify({ok: false, error: 'AGENT_REQUEST_FAILED'}) + '\n'));
         });
+        serverForFailure=server;
         await listen(server, sock);
         const finished = new Promise(resolve => server.once('close', resolve));
         const interrupt = () => { if (!chat.worker?.interactive) shutdown(); };
@@ -677,10 +682,11 @@ async function serve(root, sock, session, executable, model = '', options = {}) 
             if (process.ppid !== parent || (parentStart && processIdentity(parent)?.start !== parentStart)) shutdown();
         }, 1000);
         watch.unref();
-        chat.startStream();
+        workerMayStart=true;chat.startStream();
         try {
             await finished;
             await chat.worker?.closed;
+            completed = true;
         } finally {
             clearInterval(watch);
             process.off('SIGINT', interrupt);
@@ -688,8 +694,10 @@ async function serve(root, sock, session, executable, model = '', options = {}) 
             process.off('SIGHUP', shutdown);
         }
     } finally {
-        lease.close();
+        await new Promise(resolve => lease.close(resolve));
+        if(completed)try{fs.writeFileSync(sock+'.helper-exited','x',{mode:0o600,flag:'wx'});}catch{}
     }
+    }catch(error){if(!workerMayStart){if(serverForFailure?.listening)await new Promise(r=>serverForFailure.close(r));if(lease?.listening)await new Promise(r=>lease.close(r));try{fs.writeFileSync(sock+'.helper-exited','x',{mode:0o600,flag:'wx'});}catch{}}throw error;}
 }
 
 async function main() {

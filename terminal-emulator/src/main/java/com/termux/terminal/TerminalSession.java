@@ -8,9 +8,11 @@ import android.system.Os;
 import android.system.OsConstants;
 
 import java.io.File;
+import java.io.BufferedReader;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
@@ -32,8 +34,31 @@ public final class TerminalSession extends TerminalOutput {
 
     private static final int MSG_NEW_INPUT = 1;
     private static final int MSG_PROCESS_EXITED = 4;
+    private static final int MSG_PROCESS_WAIT_FAILED = 5;
+    private static final int MSG_PROCESS_REAP_FAILED = 6;
 
     public final String mHandle = UUID.randomUUID().toString();
+    private String mWorkspaceOwner, mWorkspaceRun;
+    private boolean mWorkspaceStopUnconfirmed;
+    private boolean mWorkspaceStartCancelled;
+
+    /** Bind launch identity once; it survives Activity recreation with this terminal. */
+    public synchronized void bindWorkspaceRun(String owner, String run) {
+        if (mWorkspaceOwner != null || owner == null || owner.isEmpty() || run == null || run.isEmpty())
+            throw new IllegalStateException("Invalid or repeated workspace run binding");
+        mWorkspaceOwner = owner; mWorkspaceRun = run;
+    }
+
+    public synchronized boolean matchesWorkspaceRun(String owner, String run) {
+        return mWorkspaceOwner != null && mWorkspaceOwner.equals(owner) && mWorkspaceRun.equals(run);
+    }
+
+    public synchronized boolean hasWorkspaceRunBinding() { return mWorkspaceOwner != null; }
+    public synchronized void markWorkspaceStopUnconfirmed() { mWorkspaceStopUnconfirmed = true; }
+    public synchronized void markWorkspaceStopConfirmed() { mWorkspaceStopUnconfirmed = false; }
+    public synchronized boolean isWorkspaceStopUnconfirmed() { return mWorkspaceStopUnconfirmed; }
+    public synchronized void markWorkspaceStartCancelled() { mWorkspaceStartCancelled = true; }
+    public synchronized boolean isWorkspaceStartCancelled() { return mWorkspaceStartCancelled; }
     /** Opt-in transcript viewport anchoring; false preserves existing terminal behavior. */
     private boolean preserveTranscriptScroll;
     public void setPreserveTranscriptScroll(boolean enabled){preserveTranscriptScroll=enabled;}
@@ -93,12 +118,19 @@ public final class TerminalSession extends TerminalOutput {
     /** The pid of the shell process. 0 if not started and -1 if finished running. */
     int mShellPid;
 
+    /** Linux start time captured when the child is launched; -1 means unavailable. */
+    private long mShellStartTime = -1;
+
+    /** Once the waiter returns, the saved PID must not be used to signal a process. */
+    private boolean mWaiterReturned;
+    private boolean mExitObserved;
+
     /** The exit status of the shell process. Only valid if ${@link #mShellPid} is -1. */
     int mShellExitStatus;
 
     /**
      * The file descriptor referencing the master half of a pseudo-terminal pair, resulting from calling
-     * {@link JNI#createSubprocess(String, String, String[], String[], int[], int, int, int, int)}.
+     * {@link JNI#createSubprocess(String, String, String[], String[], long[], int, int, int, int)}.
      */
     private int mTerminalFileDescriptor;
 
@@ -158,12 +190,16 @@ public final class TerminalSession extends TerminalOutput {
      * @param columns The number of columns in the terminal window.
      * @param rows    The number of rows in the terminal window.
      */
-    public void initializeEmulator(int columns, int rows, int cellWidthPixels, int cellHeightPixels) {
+    public synchronized void initializeEmulator(int columns, int rows, int cellWidthPixels, int cellHeightPixels) {
+        if (mShellPid != 0) return;
         mEmulator = new TerminalEmulator(this, columns, rows, cellWidthPixels, cellHeightPixels, mTranscriptRows, mClient);
 
-        int[] processId = new int[1];
+        long[] processId = new long[2];
         mTerminalFileDescriptor = JNI.createSubprocess(mShellPath, mCwd, mArgs, mEnv, processId, rows, columns, cellWidthPixels, cellHeightPixels);
-        mShellPid = processId[0];
+        mShellPid = (int) processId[0];
+        long parentStart = readProcessStartTime(mShellPid);
+        mShellStartTime = processId[1] > 0 ? processId[1] : parentStart;
+        if (processId[1] > 0 && parentStart > 0 && processId[1] != parentStart) mShellStartTime = -1;
 
         final FileDescriptor terminalFileDescriptorWrapped = wrapFileDescriptor(mTerminalFileDescriptor, mClient);
 
@@ -203,17 +239,27 @@ public final class TerminalSession extends TerminalOutput {
         new Thread("TermSessionWaiter[pid=" + mShellPid + "]") {
             @Override
             public void run() {
-                int processExitCode = JNI.waitFor(mShellPid);
-                mMainThreadHandler.sendMessage(mMainThreadHandler.obtainMessage(MSG_PROCESS_EXITED, processExitCode));
+                onWaitResult(JNI.waitFor(mShellPid));
             }
         }.start();
 
     }
 
+    private synchronized void onWaitResult(int result) {
+        mWaiterReturned = true;
+        mExitObserved = result != JNI.WAIT_FAILED;
+        if (!mExitObserved) mTerminalToProcessIOQueue.stopAcceptingWrites();
+        if (result != JNI.WAIT_FAILED && !JNI.reap(mShellPid)) {
+            mMainThreadHandler.sendEmptyMessage(MSG_PROCESS_REAP_FAILED);
+        }
+        int message = result == JNI.WAIT_FAILED ? MSG_PROCESS_WAIT_FAILED : MSG_PROCESS_EXITED;
+        mMainThreadHandler.sendMessage(mMainThreadHandler.obtainMessage(message, result));
+    }
+
     /** Write data to the shell process. */
     @Override
     public void write(byte[] data, int offset, int count) {
-        if (mShellPid > 0) mTerminalToProcessIOQueue.write(data, offset, count);
+        if (getPid() > 0) mTerminalToProcessIOQueue.write(data, offset, count);
     }
 
     /** Write the Unicode code point to the terminal encoded in UTF-8. */
@@ -271,12 +317,83 @@ public final class TerminalSession extends TerminalOutput {
 
     /** Finish this terminal session by sending SIGKILL to the shell. */
     public void finishIfRunning() {
-        if (isRunning()) {
-            try {
-                Os.kill(mShellPid, OsConstants.SIGKILL);
-            } catch (ErrnoException e) {
-                Logger.logWarn(mClient, LOG_TAG, "Failed sending SIGKILL: " + e.getMessage());
-            }
+        requestFinish();
+    }
+
+    /** Cancel a terminal whose PTY has not been started. No process exists to signal. */
+    public synchronized boolean cancelBeforeStart() {
+        if (mShellPid != 0) return false;
+        mShellPid = -1;
+        mShellExitStatus = 130;
+        return true;
+    }
+
+    public enum FinishResult { SUBMITTED, EXIT_PENDING, REFUSED }
+    public enum ProcessCheck { RUNNING, EXIT_PENDING, REFUSED }
+
+    /** Check the session's original PTY child without reaping it. */
+    public synchronized ProcessCheck checkFinishOwner() {
+        if (mShellPid <= 0) return ProcessCheck.REFUSED;
+        if (mWaiterReturned) return mExitObserved ? ProcessCheck.EXIT_PENDING : ProcessCheck.REFUSED;
+        int state = JNI.childState(mShellPid);
+        if (state == JNI.CHILD_EXITED) return ProcessCheck.EXIT_PENDING;
+        if (state != JNI.CHILD_RUNNING || mShellStartTime <= 0) return ProcessCheck.REFUSED;
+        long currentStart = readProcessStartTime(mShellPid);
+        // A known contradictory identity must never be overridden by PTY state.
+        if (mShellStartTime >= 0 && currentStart >= 0 && currentStart != mShellStartTime)
+            return ProcessCheck.REFUSED;
+        boolean birthMatches = mShellStartTime >= 0 && currentStart == mShellStartTime;
+        if (!birthMatches && JNI.ptySessionId(mTerminalFileDescriptor) != mShellPid)
+            return exitedOrRefused();
+        long after = readProcessStartTime(mShellPid);
+        if (mShellStartTime >= 0 && after >= 0 && after != mShellStartTime)
+            return ProcessCheck.REFUSED;
+        if (!birthMatches || after < 0) {
+            if (JNI.ptySessionId(mTerminalFileDescriptor) != mShellPid) return exitedOrRefused();
+        }
+        return ProcessCheck.RUNNING;
+    }
+
+    private ProcessCheck exitedOrRefused() {
+        return JNI.childState(mShellPid) == JNI.CHILD_EXITED ? ProcessCheck.EXIT_PENDING : ProcessCheck.REFUSED;
+    }
+
+    /** Report whether a signal was submitted, an exit is pending, or signaling was refused. */
+    public synchronized FinishResult requestFinish() {
+        ProcessCheck check = checkFinishOwner();
+        if (check == ProcessCheck.REFUSED) return FinishResult.REFUSED;
+        if (check == ProcessCheck.EXIT_PENDING) return FinishResult.EXIT_PENDING;
+        try {
+            Os.kill(mShellPid, OsConstants.SIGKILL);
+            return FinishResult.SUBMITTED;
+        } catch (ErrnoException e) {
+            if (checkFinishOwner() == ProcessCheck.EXIT_PENDING) return FinishResult.EXIT_PENDING;
+            Logger.logWarn(mClient, LOG_TAG, "Failed sending SIGKILL: " + e.getMessage());
+            return FinishResult.REFUSED;
+        }
+    }
+
+    /** Read field 22 after the parenthesized comm field, which may contain spaces or parentheses. */
+    private static long readProcessStartTime(int pid) {
+        if (pid <= 0) return -1;
+        try (BufferedReader reader = new BufferedReader(new FileReader("/proc/" + pid + "/stat"))) {
+            return parseProcessStartTime(reader.readLine());
+        } catch (IOException | SecurityException e) {
+            return -1;
+        }
+    }
+
+    private static long parseProcessStartTime(String stat) {
+        if (stat == null) return -1;
+        int end = stat.lastIndexOf(')');
+        if (end < 0 || end + 1 >= stat.length()) return -1;
+        String[] fields = stat.substring(end + 1).trim().split("\\s+");
+        if (fields.length <= 19) return -1;
+        try {
+            long startTime = Long.parseLong(fields[19]);
+            return startTime > 0 ? startTime : -1;
+        } catch (NumberFormatException e) {
+            return -1;
         }
     }
 
@@ -327,17 +444,22 @@ public final class TerminalSession extends TerminalOutput {
         mClient.onColorsChanged(this);
     }
 
-    public int getPid() {
-        return mShellPid;
+    public synchronized boolean isProcessStatusUnknown() {
+        return mWaiterReturned && !mExitObserved;
+    }
+
+    public synchronized int getPid() {
+        return mWaiterReturned && mShellPid > 0 ? 0 : mShellPid;
     }
 
     /** Returns the shell's working directory or null if it was unavailable. */
     public String getCwd() {
-        if (mShellPid < 1) {
+        final int pid = getPid();
+        if (pid < 1) {
             return null;
         }
         try {
-            final String cwdSymlink = String.format("/proc/%s/cwd/", mShellPid);
+            final String cwdSymlink = String.format("/proc/%s/cwd/", pid);
             String outputPath = new File(cwdSymlink).getCanonicalPath();
             String outputPathWithTrailingSlash = outputPath;
             if (!outputPath.endsWith("/")) {
@@ -378,6 +500,15 @@ public final class TerminalSession extends TerminalOutput {
 
         @Override
         public void handleMessage(Message msg) {
+            if (msg.what == MSG_PROCESS_WAIT_FAILED) {
+                Logger.logWarn(mClient, LOG_TAG, "Unable to determine terminal process exit; session status is unknown and the saved PID will not be signaled");
+                mClient.onSessionWaitFailed(TerminalSession.this);
+                return;
+            }
+            if (msg.what == MSG_PROCESS_REAP_FAILED) {
+                Logger.logWarn(mClient, LOG_TAG, "Unable to reap terminal process after its exit was observed");
+                return;
+            }
             int bytesRead = mProcessToTerminalIOQueue.read(mReceiveBuffer, false);
             if (bytesRead > 0) {
                 if (synchronizedFrames == null) {

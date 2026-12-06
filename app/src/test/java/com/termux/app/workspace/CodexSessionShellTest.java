@@ -33,7 +33,9 @@ public class CodexSessionShellTest {
         assertTrue(content.contains("--bind " + SessionShell.quote(
             CodexSessionShell.socketDirectory(files) + ":/tmp/termux-jobs-codex")));
         String guest = new String(Files.readAllBytes(new File(SessionShell.directory(files,s.id), "ubuntu-bashrc").toPath()), StandardCharsets.UTF_8);
-        assertTrue(guest.contains("codex-launch-v3.cjs")); assertFalse(guest.contains("approval_policy=")); assertTrue(guest.contains("unix:///tmp/termux-jobs-codex/"));
+        assertTrue(guest.contains("codex-launch-v4.cjs")); assertFalse(guest.contains("approval_policy=")); assertTrue(guest.contains("unix:///tmp/termux-jobs-codex/"));
+        assertTrue(guest.contains("printf x >")); assertFalse(guest.contains("_jobs_codex_watch_pid"));
+        assertFalse(guest.contains("kill \"$_jobs_codex_pid\"")); assertFalse(guest.contains("kill \"$_jobs_codex_status_pid\""));
         assertFalse(guest.contains("ws://")); assertFalse(guest.contains("auth.json")); assertTrue(guest.contains("codex features list")); assertTrue(guest.contains("--enable default_mode_request_user_input")); assertFalse(guest.contains("collaborationMode"));
         s.environment = "termux"; s.startup = "printf ordinary";
         content = new String(Files.readAllBytes(SessionShell.prepare(files,s).toPath()), StandardCharsets.UTF_8);
@@ -47,7 +49,7 @@ public class CodexSessionShellTest {
         String error = readError(missing);
         assertTrue(error.contains("JOBS_CONTROL:NO_BRIDGE"));
         CodexSessionShell.socketDirectory(files).mkdirs();
-        Files.write(new File(CodexSessionShell.socketDirectory(files),"bridge-v0.2.21.js").toPath(),new byte[0]);
+        Files.write(new File(CodexSessionShell.socketDirectory(files),"bridge-v0.2.22.js").toPath(),new byte[0]);
         Process socket = new ProcessBuilder("/bin/bash", "-c", CodexSessionShell.proxyCommand(files,s)).start();
         assertTrue(socket.waitFor(5,TimeUnit.SECONDS)); assertEquals(3,socket.exitValue());
         assertTrue(readError(socket).contains("JOBS_CONTROL:NO_SOCKET"));

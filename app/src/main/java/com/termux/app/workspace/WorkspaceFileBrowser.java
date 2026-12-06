@@ -91,6 +91,9 @@ final class WorkspaceFileBrowser {
             public ProjectFiles.Listing list(String d)throws Exception{return files.list(d);}
         };this.thumbnails=new WorkspaceMediaThumbnails(activity,profile);
     }
+    private WorkspaceGlass.Kind glassKind;
+    void glass(WorkspaceGlass.Kind kind){glassKind=kind;}
+    private WorkspaceDialogs.Builder builder(){return WorkspaceDialogs.builder(activity).glass(glassKind);}
     void setServerKnownHosts(File file){files.setServerKnownHosts(file);}
     private int dp(int n){return WorkspaceDialogs.dp(activity,n);}
     private LinearLayout column(){LinearLayout v=new LinearLayout(activity);v.setOrientation(LinearLayout.VERTICAL);return v;}
@@ -100,7 +103,7 @@ final class WorkspaceFileBrowser {
         TextView t;
         if(label.equals("↑")||label.equals("⌂")){
             WorkspaceIconButton icon=new WorkspaceIconButton(activity);icon.setTextColor(WorkspaceDialogs.TEXT);icon.setMinHeight(dp(48));icon.setBackground(WorkspaceDialogs.background(activity,false));
-            icon.setIcon(activity.getDrawable(label.equals("↑")?R.drawable.workspace_server_back:R.drawable.workspace_home).mutate(),dp(22));icon.setContentDescription(label.equals("↑")?WorkspaceText.tr("Родительская папка"):WorkspaceText.tr("Домашний каталог"));t=icon;
+            icon.setGlyph(label.equals("↑")?R.drawable.workspace_server_back:R.drawable.workspace_home,22);icon.setContentDescription(label.equals("↑")?WorkspaceText.tr("Родительская папка"):WorkspaceText.tr("Домашний каталог"));t=icon;
         }else t=WorkspaceDialogs.action(activity,label,0);
         if(projectPanel!=null){t.setTextSize(13);t.setMinHeight(dp(44));t.setPadding(dp(8),dp(4),dp(8),dp(4));}
         t.setOnClickListener(v->run.run());return t;
@@ -115,11 +118,11 @@ final class WorkspaceFileBrowser {
         body.addView(text(ProjectFiles.environmentLabel(files.profile),12));
         LinearLayout navigation=row();navigation.addView(action("↑",()->load(parent(path))),new LinearLayout.LayoutParams(dp(48),-2));
         pathLabel=text(path,12);pathLabel.setMaxLines(2);pathLabel.setEllipsize(TextUtils.TruncateAt.MIDDLE);navigation.addView(pathLabel,new LinearLayout.LayoutParams(0,-2,1));
-        refreshButton=new WorkspaceIconButton(activity);refreshButton.setIcon(activity.getDrawable(R.drawable.workspace_server_refresh).mutate(),dp(22));refreshButton.setTextColor(WorkspaceDialogs.TEXT);refreshButton.setBackground(WorkspaceDialogs.background(activity,false));refreshButton.setTag("workspace-file-refresh");refreshButton.setContentDescription(t("Обновить список файлов","Refresh file list"));refreshButton.setOnClickListener(v->load(path,true));navigation.addView(refreshButton,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        refreshButton=new WorkspaceIconButton(activity);refreshButton.setGlyph(R.drawable.workspace_server_refresh,22);refreshButton.setBackground(WorkspaceDialogs.background(activity,false));refreshButton.setTag("workspace-file-refresh");refreshButton.setContentDescription(t("Обновить список файлов","Refresh file list"));refreshButton.setOnClickListener(v->load(path,true));navigation.addView(refreshButton,new LinearLayout.LayoutParams(dp(48),dp(48)));
         navigation.addView(action("⌂",()->load("~")),new LinearLayout.LayoutParams(dp(48),-2));
-        WorkspaceIconButton sort=new WorkspaceIconButton(activity);sort.setIcon(activity.getDrawable(R.drawable.workspace_sort).mutate(),dp(22));sort.setTextColor(WorkspaceDialogs.TEXT);sort.setBackground(WorkspaceDialogs.background(activity,false));sort.setTag("workspace-file-sort");sort.setContentDescription(t("Сортировка файлов","Sort files"));sort.setOnClickListener(v->sortMenu());navigation.addView(sort,new LinearLayout.LayoutParams(dp(48),dp(48)));if(projectPanel!=null)for(int i=0;i<navigation.getChildCount();i++){View child=navigation.getChildAt(i);LinearLayout.LayoutParams size=(LinearLayout.LayoutParams)child.getLayoutParams();if(size.width==dp(48))size.width=dp(44);size.height=dp(44);size.setMarginEnd(dp(4));child.setMinimumHeight(dp(44));}body.addView(navigation);
+        WorkspaceIconButton sort=new WorkspaceIconButton(activity);sort.setGlyph(R.drawable.workspace_sort,22);sort.setBackground(WorkspaceDialogs.background(activity,false));sort.setTag("workspace-file-sort");sort.setContentDescription(t("Сортировка файлов","Sort files"));sort.setOnClickListener(v->sortMenu());navigation.addView(sort,new LinearLayout.LayoutParams(dp(48),dp(48)));if(projectPanel!=null)for(int i=0;i<navigation.getChildCount();i++){View child=navigation.getChildAt(i);LinearLayout.LayoutParams size=(LinearLayout.LayoutParams)child.getLayoutParams();if(size.width==dp(48))size.width=dp(44);size.height=dp(44);size.setMarginEnd(dp(4));child.setMinimumHeight(dp(44));}body.addView(navigation);
         search=new EditText(activity);search.setTextColor(WorkspaceDialogs.TEXT);search.setHintTextColor(WorkspaceDialogs.MUTED);search.setTextSize(projectPanel==null?14:13);if(projectPanel!=null){search.setMinHeight(dp(44));search.setPadding(dp(8),dp(4),dp(8),dp(4));}search.setSingleLine(true);search.setHint(choice==null?WorkspaceText.tr("Найти файл или папку"):WorkspaceText.tr("Найти папку"));LinearLayout searchBar=row();searchBar.addView(search,new LinearLayout.LayoutParams(0,-2,1));
-        if(transfersEnabled()){clearTransferButton=action("",()->{invalidateTransferChoice();transferSelection.clear();render();});clearTransferButton.setContentDescription(t("Снять всё выделение","Clear selection"));searchBar.addView(clearTransferButton,new LinearLayout.LayoutParams(-2,dp(48)));WorkspaceIconButton down=new WorkspaceIconButton(activity);down.setIcon(activity.getDrawable(R.drawable.workspace_diag_download).mutate(),dp(22));down.setTextColor(WorkspaceDialogs.ACCENT);down.setContentDescription(t("Копировать или переместить сюда","Copy or move here"));down.setOnClickListener(v->transferMenu());transferButton=down;searchBar.addView(down,new LinearLayout.LayoutParams(dp(48),dp(48)));}body.addView(searchBar);
+        if(transfersEnabled()){clearTransferButton=action("",()->{invalidateTransferChoice();transferSelection.clear();render();});clearTransferButton.setContentDescription(t("Снять всё выделение","Clear selection"));searchBar.addView(clearTransferButton,new LinearLayout.LayoutParams(-2,dp(48)));WorkspaceIconButton down=new WorkspaceIconButton(activity);down.setGlyph(R.drawable.workspace_diag_download,22);down.setContentDescription(t("Копировать или переместить сюда","Copy or move here"));down.setOnClickListener(v->transferMenu());transferButton=down;searchBar.addView(down,new LinearLayout.LayoutParams(dp(48),dp(48)));}body.addView(searchBar);
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int b){}public void onTextChanged(CharSequence s,int a,int b,int c){render();}public void afterTextChanged(Editable e){}});
         if(choice==null){filters=row();HorizontalScrollView scroll=new HorizontalScrollView(activity);scroll.setHorizontalScrollBarEnabled(false);scroll.addView(filters);body.addView(scroll);for(String name:new String[]{WorkspaceText.tr("Все"),WorkspaceText.tr("Текст"),WorkspaceText.tr("Изображения"),"APK"}){TextView item=action(name,()->{filter=name;render();});item.setTextSize(13);item.setMinHeight(dp(42));item.setPadding(dp(12),dp(8),dp(12),dp(8));styleFilter(activity,item,name.equals(filter));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.setMarginEnd(dp(4));filters.addView(item,lp);}}
         message=text(WorkspaceText.tr("Загрузка…"),12);body.addView(message);rows=column();ScrollView scroll=new ScrollView(activity);viewport=scroll;scroll.addView(rows);scroll.setOnScrollChangeListener((v,x,y,ox,oy)->thumbnails.schedule(scroll));scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->thumbnails.schedule(scroll));
@@ -128,12 +131,13 @@ final class WorkspaceFileBrowser {
         if(projectPanel!=null){
             View panel=projectPanel.wrap(body,show->{filesTabVisible=show;updateTransfer();},this::load);
             page=new AgentTerminalScreen(activity,projectPanel.title(),files.profile.name+" · "+path,t("Назад","Back"),"project-files-screen",()->pageBack());
+            WorkspaceGlass.surface(page,glassKind!=null?glassKind:WorkspaceGlass.menuKind(activity),0);
             LinearLayout pageBody=column();pageBody.addView(panel,new LinearLayout.LayoutParams(-1,0,1));
             pageSelectAll=new Button(activity);pageSelectAll.setText(t("Выбрать всё","Select all"));pageSelectAll.setTextColor(WorkspaceDialogs.TEXT);pageSelectAll.setTextSize(13);pageSelectAll.setMinHeight(dp(44));pageSelectAll.setMinimumHeight(dp(44));pageSelectAll.setPadding(dp(8),dp(4),dp(8),dp(4));pageSelectAll.setBackground(WorkspaceDialogs.background(activity,false));pageSelectAll.setOnClickListener(v->selectAllVisible());pageBody.addView(pageSelectAll,new LinearLayout.LayoutParams(-1,-2));
             page.body(pageBody);page.setOnDismissListener(this::close);projectPanel.dismiss=this::close;page.show();updateTransfer();
             load(path);return;
         }
-        AlertDialog.Builder builder=WorkspaceDialogs.builder(activity).setTitle(choice==null?WorkspaceText.tr("Файлы · ")+files.profile.name:WorkspaceText.tr("Рабочий каталог")).setView(projectPanel==null?body:projectPanel.wrap(body,show->{filesTabVisible=show;updateTransfer();},this::load)).setNegativeButton(WorkspaceText.tr("Закрыть"),null);
+        AlertDialog.Builder builder=builder().setTitle(choice==null?WorkspaceText.tr("Файлы · ")+files.profile.name:WorkspaceText.tr("Рабочий каталог")).setView(projectPanel==null?body:projectPanel.wrap(body,show->{filesTabVisible=show;updateTransfer();},this::load)).setNegativeButton(WorkspaceText.tr("Закрыть"),null);
         if(projectPanel!=null)builder.setTitle(projectPanel.title());
         if(transfersEnabled())builder.setNeutralButton(t("Выбрать всё","Select all"),null);
         if(fileChoices!=null)builder.setPositiveButton(t("Загрузить выбранные","Upload selected"),null);
@@ -146,7 +150,7 @@ final class WorkspaceFileBrowser {
         if(ProjectFiles.environment(files.profile).equals("ssh")&&files.profile.sshAuth.equals("password")&&files.profile.sshEncryptedPassword.isEmpty())askPassword();else load(path);
     }
     private void askPassword(){EditText input=new EditText(activity);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);input.setSaveEnabled(false);
-        WorkspaceDialogs.builder(activity).setTitle(WorkspaceText.tr("Пароль SSH для файлов")).setView(input).setPositiveButton(WorkspaceText.tr("Подключиться"),(d,w)->{char[] secret=new char[input.length()];TextUtils.getChars(input.getText(),0,input.length(),secret,0);files.setPassword(secret);Arrays.fill(secret,'\0');input.setText("");load(path);}).setNegativeButton(WorkspaceText.tr("Отмена"),(d,w)->dialog.dismiss()).show();}
+        builder().setTitle(WorkspaceText.tr("Пароль SSH для файлов")).setView(input).setPositiveButton(WorkspaceText.tr("Подключиться"),(d,w)->{char[] secret=new char[input.length()];TextUtils.getChars(input.getText(),0,input.length(),secret,0);files.setPassword(secret);Arrays.fill(secret,'\0');input.setText("");load(path);}).setNegativeButton(WorkspaceText.tr("Отмена"),(d,w)->dialog.dismiss()).show();}
     private interface Work {void run() throws Exception;}
     private void execute(Work work){if(closed||busy)return;busy=true;updateRefresh();updateSelection();updateTransfer();message.setText(transferring?t("Выполняется операция с файлами…","Processing files…"):WorkspaceText.tr("Загрузка…"));if(choice!=null)dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
         worker.execute(()->{try{work.run();}catch(Exception e){activity.runOnUiThread(()->{if(!closed)message.setText(e.getMessage()==null?WorkspaceText.tr("Не удалось открыть файлы"):e.getMessage());});}finally{activity.runOnUiThread(()->{busy=false;if(transferring){transferring=false;if(!closed){transferNavigation(true);}}if(!closed&&choice!=null)dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(listing!=null);if(!closed){updateRefresh();updateSelection();updateTransfer();}});}});}
@@ -181,8 +185,15 @@ final class WorkspaceFileBrowser {
         if(filters!=null)for(int i=0;i<filters.getChildCount();i++){TextView t=(TextView)filters.getChildAt(i);styleFilter(activity,t,t.getText().toString().equals(filter));}
         if(rows==null||listing==null)return;thumbnails.reset();rows.removeAllViews();int count=0;
         for(ProjectFiles.Entry e:FileSort.ordered(listing.entries,FileSort.read(activity))){if(!visibleEntry(e))continue;
-            TextView item=action("",()->{if(e.directory)load(e.path);else chooseFile(e);});item.setText(entryLabel(e,e.directory?"▸  ":"▤  "));item.setTag("workspace-file-entry:"+e.path);
+            TextView item=action("",()->{if(e.directory)load(e.path);else chooseFile(e);});item.setText(entryLabel(e,""));
+            boolean thumbnail=thumbnails.enabled()&&WorkspaceMediaThumbnails.media(e);
+            if(!thumbnail){
+                item.setCompoundDrawablesRelative(WorkspaceIconButton.menuTile(activity,e.directory?R.drawable.workspace_folder:R.drawable.workspace_server_file,28,18),null,null,null);
+                item.setCompoundDrawablePadding(dp(8));
+            }
+            item.setTag("workspace-file-entry:"+e.path);
             if(!e.directory&&fileChoices!=null&&(!chatChoices||choosingMultiple)){item.setText(entryLabel(e,selectedFiles.containsKey(e.path)?"☑  ":"☐  "));item.setSelected(selectedFiles.containsKey(e.path));item.setBackground(WorkspaceDialogs.background(activity,item.isSelected()));}
+            if(glassKind!=null)item.setBackground(WorkspaceDialogs.background(activity,item.isSelected(),true));
             item.setContentDescription((e.directory?WorkspaceText.tr("Папка "):WorkspaceText.tr("Файл "))+entryLabel(e,"").toString());
             LinearLayout line=row();line.setOnClickListener(v->{if(e.directory)load(e.path);else chooseFile(e);});
             if(chatChoices&&choosingMultiple&&!e.directory){
@@ -194,7 +205,7 @@ final class WorkspaceFileBrowser {
             if(transfersEnabled()){boolean checked=transferSelection.containsKey(e.path);item.setSelected(checked);item.setBackground(WorkspaceDialogs.background(activity,checked));item.setOnLongClickListener(v->{toggleTransfer(e);return true;});line.setOnLongClickListener(v->{toggleTransfer(e);return true;});
                 if(!transferSelection.isEmpty()){CheckBox check=new CheckBox(activity);check.setChecked(checked);check.setContentDescription(t("Выбрать ","Select ")+e.name);check.setOnClickListener(v->toggleTransfer(e));line.addView(check,new LinearLayout.LayoutParams(dp(44),dp(48)));}
             }
-            if(thumbnails.enabled()&&WorkspaceMediaThumbnails.media(e)){
+            if(thumbnail){
                 FrameLayout frame=new FrameLayout(activity);ImageView preview=new ImageView(activity);boolean video=ProjectFiles.mime(e.name).startsWith("video/");preview.setImageResource(video?R.drawable.workspace_media_video:R.drawable.workspace_media_photo);preview.setScaleType(ImageView.ScaleType.CENTER_CROP);preview.setContentDescription(t("Миниатюра ","Thumbnail ")+e.name);frame.addView(preview,new FrameLayout.LayoutParams(-1,-1));
                 GradientDrawable shape=new GradientDrawable();shape.setColor(WorkspaceDialogs.SURFACE);shape.setCornerRadius(dp(8));frame.setBackground(shape);frame.setClipToOutline(true);
                 if(video){ImageView play=new ImageView(activity);play.setImageResource(R.drawable.workspace_play);play.setColorFilter(0xffffffff);play.setPadding(dp(3),dp(3),dp(3),dp(3));GradientDrawable circle=new GradientDrawable();circle.setColor(0xcc000000);circle.setShape(GradientDrawable.OVAL);play.setBackground(circle);FrameLayout.LayoutParams overlay=new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.BOTTOM|Gravity.END);overlay.setMargins(dp(3),dp(3),dp(3),dp(3));frame.addView(play,overlay);}
@@ -206,7 +217,7 @@ final class WorkspaceFileBrowser {
     }
     private void sortMenu(){
         if(closed)return;if(sortDialog!=null)sortDialog.dismiss();
-        sortDialog=WorkspaceDialogs.builder(activity).setTitle(t("Сортировка","Sort files"))
+        sortDialog=builder().setTitle(t("Сортировка","Sort files"))
             .setSingleChoiceItems(FileSort.labels(activity),FileSort.read(activity).ordinal(),(d,which)->{
                 if(closed)return;FileSort.save(activity,FileSort.Order.values()[which]);d.dismiss();render();if(viewport!=null)viewport.scrollTo(0,0);
             }).setNegativeButton(t("Отмена","Cancel"),null).create();sortDialog.show();
@@ -215,7 +226,7 @@ final class WorkspaceFileBrowser {
         if(busy||listing==null||transferSelection.isEmpty())return;
         invalidateTransferChoice();final long epoch=transferEpoch;
         final List<ProjectFiles.Entry> entries=new ArrayList<>(transferSelection.values());final String destination=listing.path;
-        AlertDialog menu=WorkspaceDialogs.builder(activity).setTitle(t("В текущую папку","Into current folder"))
+        AlertDialog menu=builder().setTitle(t("В текущую папку","Into current folder"))
             .setMessage(destination+"\n"+t("Выбрано: ","Selected: ")+entries.size())
             .setPositiveButton(t("Копировать сюда","Copy here"),(d,w)->{if(acceptTransferChoice(epoch))prepareTransfer(entries,destination,false,epoch);})
             .setNeutralButton(t("Переместить сюда","Move here"),(d,w)->{if(acceptTransferChoice(epoch))prepareTransfer(entries,destination,true,epoch);})
@@ -225,7 +236,7 @@ final class WorkspaceFileBrowser {
         boolean ready=transferBackend.ready(entries,destination,move,false);boolean renameReady=ready||transferBackend.ready(entries,destination,move,true);
         activity.runOnUiThread(()->{if(closed||epoch!=transferEpoch)return;if(!renameReady){message.setText(t("Операция недоступна. Проверьте доступность путей и права. Нельзя выбирать папку вместе с её содержимым или помещать её внутрь самой себя.","Operation unavailable. Check paths and permissions. A folder cannot be selected together with its contents or placed inside itself."));return;}
             String explanation=destination+"\n\n"+(ready?t("Существующие объекты не заменяются. При прерывании уже завершённые действия сохраняются.","Existing entries are not replaced. Completed actions remain if interrupted."):t("Есть совпадающие имена. Добавить к новым именам (2), (3)…? Существующие объекты останутся без изменений.","Some names already exist. Add (2), (3)… to new names? Existing entries will remain unchanged."));
-            AlertDialog confirm=WorkspaceDialogs.builder(activity).setTitle(move?t("Переместить выбранное?","Move selection?"):t("Копировать выбранное?","Copy selection?")).setMessage(explanation)
+            AlertDialog confirm=builder().setTitle(move?t("Переместить выбранное?","Move selection?"):t("Копировать выбранное?","Copy selection?")).setMessage(explanation)
                 .setPositiveButton(t("Продолжить","Continue"),(d,w)->{if(acceptTransferChoice(epoch)){transferEpoch++;performTransfer(entries,destination,move,!ready);}}).setNegativeButton(t("Назад","Back"),null).create();bindTransferChoice(confirm,epoch);confirm.setCanceledOnTouchOutside(false);confirm.show();
         });
     });}
@@ -237,18 +248,18 @@ final class WorkspaceFileBrowser {
         activity.runOnUiThread(()->{if(closed)return;transferSelection.clear();if(result!=null){listing=result;path=result.path;pathLabel.setText(path);}render();message.setText(status);});
     });}
     private void createFolder(){if(busy||listing==null)return;EditText input=new EditText(activity);input.setSingleLine(true);input.setHint(WorkspaceText.tr("Название новой папки"));
-        AlertDialog create=WorkspaceDialogs.builder(activity).setTitle(WorkspaceText.tr("Новая пустая папка")).setView(input).setPositiveButton(WorkspaceText.tr("Создать"),null).setNegativeButton(WorkspaceText.tr("Отмена"),null).create();
+        AlertDialog create=builder().setTitle(WorkspaceText.tr("Новая пустая папка")).setView(input).setPositiveButton(WorkspaceText.tr("Создать"),null).setNegativeButton(WorkspaceText.tr("Отмена"),null).create();
         create.setOnShowListener(d->create.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String name=input.getText().toString();if(name.trim().isEmpty()||name.contains("/")||name.equals(".")||name.equals("..")){input.setError(WorkspaceText.tr("Введите имя одной папки"));return;}create.dismiss();execute(()->{ProjectFiles.Listing result=files.createDirectory(path,name);activity.runOnUiThread(()->{if(!closed){listing=result;path=result.path;pathLabel.setText(path);render();}});});}));create.show();}
     private void openFile(ProjectFiles.Entry e){String mime=ProjectFiles.mime(e.name);List<String> actions=new ArrayList<>();if(mime.equals("text/plain")||mime.startsWith("image/"))actions.add(WorkspaceText.tr("Просмотреть"));if(mime.equals("text/plain"))actions.add(WorkspaceText.tr("Редактировать"));Collections.addAll(actions,WorkspaceText.tr("Поделиться"),WorkspaceText.tr("Копировать путь"),WorkspaceText.tr("В Download"));
-        WorkspaceDialogs.builder(activity).setCustomTitle(fileHeading(e)).setItems(actions.toArray(new String[0]),(d,w)->{String a=actions.get(w);if(a.equals(WorkspaceText.tr("Копировать путь"))){((android.content.ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText(WorkspaceText.tr("Путь файла"),e.path));activity.showToast(WorkspaceText.tr("Путь скопирован"),false);}else if(a.equals(WorkspaceText.tr("Просмотреть")))preview(e,mime);else if(a.equals(WorkspaceText.tr("Редактировать")))edit(e);else export(e,a.equals(WorkspaceText.tr("В Download")));}).setNegativeButton(WorkspaceText.tr("Закрыть"),null).show();}
+        builder().setCustomTitle(fileHeading(e)).setItems(actions.toArray(new String[0]),(d,w)->{String a=actions.get(w);if(a.equals(WorkspaceText.tr("Копировать путь"))){((android.content.ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText(WorkspaceText.tr("Путь файла"),e.path));activity.showToast(WorkspaceText.tr("Путь скопирован"),false);}else if(a.equals(WorkspaceText.tr("Просмотреть")))preview(e,mime);else if(a.equals(WorkspaceText.tr("Редактировать")))edit(e);else export(e,a.equals(WorkspaceText.tr("В Download")));}).setNegativeButton(WorkspaceText.tr("Закрыть"),null).show();}
     private View fileHeading(ProjectFiles.Entry e){LinearLayout heading=column();heading.setPadding(dp(20),dp(16),dp(20),dp(8));heading.addView(text(e.name,17));heading.addView(text(android.text.format.Formatter.formatShortFileSize(activity,e.size),12));return heading;}
     String serverProfileId(){return files.profile.id;}
     void close(){if(projectPanel!=null)projectPanel.close();if(closed)return;closed=true;if(page!=null)page.dismiss();invalidateTransferChoice();if(sortDialog!=null)sortDialog.dismiss();thumbnails.close();if(dialog!=null&&dialog.isShowing())dialog.dismiss();for(WorkspaceTextEditor editor:editors)editor.close();editors.clear();try{files.close();}finally{worker.shutdownNow();listing=null;selectedFiles.clear();transferSelection.clear();Runnable callback=onClosed;onClosed=null;if(callback!=null)callback.run();}}
     private void preview(ProjectFiles.Entry e,String mime){execute(()->{
         if(mime.startsWith("image/")){if(e.size>16L*1024*1024)throw new IOException(WorkspaceText.tr("Изображение больше 16 МБ; используйте экспорт"));File temporary=cache(e.name);files.export(e,temporary,16L*1024*1024);
             BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;BitmapFactory.decodeFile(temporary.getPath(),bounds);BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=1;while(bounds.outWidth/options.inSampleSize>2048||bounds.outHeight/options.inSampleSize>2048)options.inSampleSize*=2;
-            Bitmap bitmap=BitmapFactory.decodeFile(temporary.getPath(),options);temporary.delete();if(bitmap==null)throw new IOException(t("Предпросмотр недоступен: нет декодера формата или файл повреждён. Используйте «Поделиться» или «В Download» для оригинала.","Preview unavailable: no format decoder or the file is damaged. Use Share or To Download for the original."));activity.runOnUiThread(()->{if(closed){bitmap.recycle();return;}ImageView image=new ImageView(activity);image.setAdjustViewBounds(true);image.setImageBitmap(bitmap);AlertDialog view=WorkspaceDialogs.builder(activity).setTitle(e.name).setView(image).setNegativeButton(WorkspaceText.tr("Закрыть"),null).create();view.setOnDismissListener(d->{image.setImageDrawable(null);bitmap.recycle();});view.show();});
-        }else{String value=new String(files.preview(e),StandardCharsets.UTF_8);activity.runOnUiThread(()->{if(closed)return;TextView t=text(value,13);t.setTypeface(Typeface.MONOSPACE);t.setTextIsSelectable(true);t.setPadding(dp(14),dp(12),dp(14),dp(12));ScrollView scroll=new ScrollView(activity);scroll.addView(t);WorkspaceDialogs.builder(activity).setTitle(e.name).setView(scroll).setNegativeButton(WorkspaceText.tr("Закрыть"),null).show();});}
+            Bitmap bitmap=BitmapFactory.decodeFile(temporary.getPath(),options);temporary.delete();if(bitmap==null)throw new IOException(t("Предпросмотр недоступен: нет декодера формата или файл повреждён. Используйте «Поделиться» или «В Download» для оригинала.","Preview unavailable: no format decoder or the file is damaged. Use Share or To Download for the original."));activity.runOnUiThread(()->{if(closed){bitmap.recycle();return;}ImageView image=new ImageView(activity);image.setAdjustViewBounds(true);image.setImageBitmap(bitmap);AlertDialog view=builder().setTitle(e.name).setView(image).setNegativeButton(WorkspaceText.tr("Закрыть"),null).create();view.setOnDismissListener(d->{image.setImageDrawable(null);bitmap.recycle();});view.show();});
+        }else{String value=new String(files.preview(e),StandardCharsets.UTF_8);activity.runOnUiThread(()->{if(closed)return;TextView t=text(value,13);t.setTypeface(Typeface.MONOSPACE);t.setTextIsSelectable(true);t.setPadding(dp(14),dp(12),dp(14),dp(12));ScrollView scroll=new ScrollView(activity);scroll.addView(t);builder().setTitle(e.name).setView(scroll).setNegativeButton(WorkspaceText.tr("Закрыть"),null).show();});}
         activity.runOnUiThread(()->{if(!closed)message.setText(WorkspaceText.tr("Просмотр: ")+e.name);});});}
     private void edit(ProjectFiles.Entry entry){execute(()->{
         TextFileEdits.Snapshot snapshot=files.editRead(entry);

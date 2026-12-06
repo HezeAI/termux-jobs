@@ -27,10 +27,10 @@ async function codex(){
  let child,chat;
  if(profile.generatedLaunch){
   const command=profile.generatedLaunch.replaceAll("'/tmp/termux-jobs-codex/",()=>shellQuote(root).slice(0,-1)+'/');
-  assert(command.includes(shellQuote(path.join(root,'codex-launch-v3.cjs')))&&command.includes(shellQuote(endpoint)));
-  fs.copyFileSync(path.join(repo,'app/src/main/assets/codex-launch.cjs'),path.join(root,'codex-launch-v3.cjs'));
-  fs.copyFileSync(path.join(repo,'app/src/main/assets/codex-chat.cjs'),path.join(root,'codex-chat-v1.cjs'));
-  fs.copyFileSync(path.join(repo,'app/src/main/assets/codex-control.js'),path.join(root,'bridge-v0.2.21.js'));
+  assert(command.includes(shellQuote(path.join(root,'codex-launch-v4.cjs')))&&command.includes(shellQuote(endpoint)));
+  fs.copyFileSync(path.join(repo,'app/src/main/assets/codex-launch.cjs'),path.join(root,'codex-launch-v4.cjs'));
+  fs.copyFileSync(path.join(repo,'app/src/main/assets/codex-chat.cjs'),path.join(root,'codex-chat-v2.cjs'));
+  fs.copyFileSync(path.join(repo,'app/src/main/assets/codex-control.js'),path.join(root,'bridge-v0.2.22.js'));
   const version=/instructions-\d+/.exec(command)[0],instructions=path.join(root,version);fs.mkdirSync(instructions);
   for(const asset of ['agent-instructions.py','agent-instructions-ubuntu-ai.en.md'])fs.copyFileSync(path.join(repo,'app/src/main/assets',asset),path.join(instructions,asset));
   fs.writeFileSync(path.join(root,'executed-launch.sh'),command);

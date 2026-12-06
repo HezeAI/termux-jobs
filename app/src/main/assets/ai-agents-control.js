@@ -8,18 +8,22 @@ const MAX = 2 * 1024 * 1024;
 const MEDIA_MAX = 40 * 1024 * 1024;
 const validID = s => typeof s === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(s);
 let server, client, socketServer, endpoint, password, connectionRoot, closing = false, reopenClient, approvalControl, chatControl, finishChat, eventRequest, terminalControl, reconnectTimer;
+function identity(pid){try{const raw=fs.readFileSync('/proc/'+pid+'/stat','utf8'),f=raw.slice(raw.lastIndexOf(')')+2).split(' ');return /^\d+$/.test(f[19]||'')?{parent:Number(f[1]),start:f[19]}:null;}catch{return null;}}
+function track(p){p.once('spawn',()=>{p._jobsSpawned=true;const v=identity(p.pid);if(v&&v.parent===process.pid)p._jobsOrigin=v;});p.once('error',()=>{if(!p._jobsSpawned&&!p.pid)p._jobsSpawnFailed=true;});return p;}
+function signalOwned(p,signal){const v=p&&identity(p.pid),origin=p?._jobsOrigin;if(!v||!origin||origin.parent!==process.pid||v.parent!==origin.parent||v.start!==origin.start||p.exitCode!==null||p.signalCode!==null)return false;try{return p.kill(signal);}catch{return false;}}
+let stopPromise,stopped=false,claimedSocket='';
 const originalParent=process.ppid;
-const parentWatch=setInterval(()=>{if(process.ppid!==originalParent){stop();setTimeout(()=>process.exit(143),500).unref();}},500);parentWatch.unref();
+const parentWatch=setInterval(()=>{if(process.ppid!==originalParent)stop();},500);parentWatch.unref();
 function stop() {
-  if (closing) return; closing = true;
-  if (socketServer) socketServer.close();
-  if (client) client.kill('SIGTERM');
-  if (server) server.kill('SIGTERM');
-  if(reconnectTimer)clearTimeout(reconnectTimer);if(eventRequest)eventRequest.destroy();if(chatControl)chatControl.close();if(finishChat)finishChat();
+ if(stopped)return Promise.resolve(true);if(stopPromise)return stopPromise;closing=true;
+ stopPromise=(async()=>{const targets=[client,server].filter(p=>p&&!p._jobsSpawnFailed&&p.exitCode===null&&p.signalCode===null);
+  for(const p of targets)if(!signalOwned(p,'SIGTERM'))return false;
+  await Promise.all(targets.map(p=>p.exitCode!==null||p.signalCode!==null?Promise.resolve():new Promise(r=>{const done=()=>{clearTimeout(timer);p.removeListener('exit',done);r();},timer=setTimeout(done,4000);p.once('exit',done);})));
+  if(targets.some(p=>p.exitCode===null&&p.signalCode===null))return false;
+  const receipt=()=>{if(claimedSocket)try{fs.writeFileSync(claimedSocket+'.helper-exited','x',{mode:0o600,flag:'wx'});}catch{}};if(socketServer?.listening)socketServer.close(receipt);else receipt();if(reconnectTimer)clearTimeout(reconnectTimer);if(eventRequest)eventRequest.destroy();if(chatControl)chatControl.close();if(finishChat)finishChat();stopped=true;return true;
+ })().finally(()=>{stopPromise=null;});return stopPromise;
 }
-process.on('SIGTERM', () => {stop(); setTimeout(() => process.exit(143), 500).unref();});
-process.on('SIGHUP', () => {stop(); setTimeout(() => process.exit(129), 500).unref();});
-process.on('SIGINT', () => {stop(); setTimeout(() => process.exit(130), 500).unref();});
+for(const s of ['SIGTERM','SIGHUP','SIGINT'])process.on(s,()=>{stop();});
 function request(method, route, body) {
   return new Promise((resolve, reject) => {
     const data = body == null ? null : JSON.stringify(body);
@@ -65,8 +69,8 @@ async function start(root) {
   const direct=path.join(process.env.HOME || '', '.local/share/termux-jobs/agents/bin/opencode');
   const local = fs.existsSync(direct)?direct:path.join(process.env.HOME || '', '.local/share/termux-jobs/agents/node_modules/.bin/opencode');
   const exe = fs.existsSync(local) ? local : 'opencode';
-  server = spawn(exe, ['serve','--hostname','127.0.0.1','--port','0'], {env, stdio:['ignore','pipe','ignore']});
-  server.on('exit', () => {if (client && !closing) client.kill('SIGTERM');});
+  server = track(spawn(exe, ['serve','--hostname','127.0.0.1','--port','0'], {env, stdio:['ignore','pipe','ignore']}));
+  server.on('exit', () => {if (client && !closing) signalOwned(client,'SIGTERM');});
   await new Promise((resolve,reject) => {
     let data = ''; const timeout = setTimeout(() => reject(new Error('OpenCode startup timeout')),30000);
     server.once('error', e => {clearTimeout(timeout);reject(e);});
@@ -84,6 +88,7 @@ function models(data) {
     variants:(m.variants || []).map(v => ({id:v.id})), enabled:m.enabled === true}));
 }
 async function handle(q, session) {
+  if(closing&&q.op!=='stop')throw new Error('OpenCode stopping');
   if(q.op.startsWith('settings-')&&sessionSettings)return sessionSettings.command(q);
   if(session&&['terminal-open','terminal-close'].includes(q.op)&&terminalControl)return terminalControl(q.op==='terminal-open');
   if(session&&q.op.startsWith('chat-')&&chatControl){const r=await chatControl.command(q);if(q.op==='chat-snapshot')r.permission=(await approvalControl.command({op:'permission'})).permission;return r;}
@@ -108,7 +113,7 @@ async function handle(q, session) {
     if(q.reopen!==true || !reopenClient)return {applied:false,reason:'reopen_required'};
     return reopenClient(model);
   }
-  if (q.op === 'stop' && session) {setTimeout(stop,50);return {stopped:true};}
+  if (q.op === 'stop' && session) {if(!await stop())throw Error('Stop unconfirmed');return {stopped:true,stopConfirmed:true};}
   throw new Error('Unsupported operation');
 }
 function readJSON(stream) {return new Promise((resolve,reject) => {
@@ -122,6 +127,9 @@ function createChat(request,id,receiptFile,sock){
 }
 async function run(root,sock,id,model,mode,resume,variant,access='ask',scope='unrestricted',headless=false) {
   if (!/^ses[A-Za-z0-9_-]{1,124}$/.test(id) || !['build','plan'].includes(mode)) throw new Error('Invalid session');
+  if(!path.isAbsolute(sock))throw new Error('Invalid control socket');
+  fs.writeFileSync(sock+'.helper-start','L',{mode:0o600,flag:'wx'});
+  claimedSocket=sock;
   const permissions=accessRules(access,scope);
   const runtime=await start(root);
   const alias=id;id=resolvedID(root,id);
@@ -145,13 +153,13 @@ async function run(root,sock,id,model,mode,resume,variant,access='ask',scope='un
     socketServer=net.createServer({allowHalfOpen:true},connection=>{connection.setTimeout(35000,()=>connection.destroy());
       readJSON(connection).then(q=>{if(!['models','status','model','settings-read','settings-mode','settings-permissions','stop','permission','answer','receipt','chat-snapshot','chat-detail','chat-send','chat-interrupt','chat-form','terminal-open','terminal-close'].includes(q.op))throw new Error('Unsupported live operation');return ['chat-send','chat-form','answer','chat-interrupt','model','settings-mode','settings-permissions','terminal-open'].includes(q.op)?controlQueue.run(()=>handle(q,id)):handle(q,id);}).then(result=>connection.end(JSON.stringify({ok:true,...result})))
         .catch(()=>connection.end(JSON.stringify({ok:false,error:'OpenCode request failed'})));
-    });socketServer.on('error',reject);socketServer.listen(sock,()=>{fs.chmodSync(sock,0o600);resolve();});
+    });socketServer._jobsSocket=sock;socketServer.on('error',reject);socketServer.listen(sock,()=>{fs.chmodSync(sock,0o600);resolve();});
   });
   let reopening=false, finishRun;
   const finished=new Promise(resolve=>{finishRun=resolve;});
   function launchClient() {
     if(closing)throw new Error('OpenCode closing');
-    client=spawn(runtime.exe,['mini','--server',endpoint,'--session',id,'--replay'],{env:runtime.env,stdio:'inherit'});
+    client=track(spawn(runtime.exe,['mini','--server',endpoint,'--session',id,'--replay'],{env:runtime.env,stdio:'inherit'}));
     client.once('error',()=>{if(!reopening&&!headless)finishRun();});
     client.once('exit',()=>{if(!reopening&&!headless)finishRun();});
     const next=client;return new Promise((resolve,reject)=>{next.once('spawn',resolve);next.once('error',reject);});
@@ -178,7 +186,7 @@ async function run(root,sock,id,model,mode,resume,variant,access='ask',scope='un
       await new Promise((resolve,reject)=>{
         const timeout=setTimeout(()=>reject(new Error('Frontend did not exit')),5000);
         previous.once('exit',()=>{clearTimeout(timeout);resolve();});
-        if(!previous.kill('SIGTERM')){clearTimeout(timeout);reject(new Error('Frontend not running'));}
+        if(!signalOwned(previous,'SIGTERM')){clearTimeout(timeout);reject(new Error('Frontend not running'));}
       });
       if(closing)return {applied:false,reason:'unavailable'};
       // A prompt could have been admitted just before mini exited. Do not change its model.
@@ -206,7 +214,7 @@ async function run(root,sock,id,model,mode,resume,variant,access='ask',scope='un
         res.on('error',()=>{});res.once('close',retry);
       });eventRequest.on('error',retry);
     };subscribe();
-    terminalControl=async open=>{if(open){if(!client||client.exitCode!==null||client.signalCode!==null)await launchClient();return {opened:true};}if(client&&client.exitCode===null&&client.signalCode===null){const previous=client;await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Frontend did not exit')),5000);previous.once('exit',()=>{clearTimeout(timer);resolve();});previous.kill('SIGTERM');});if(client===previous)client=undefined;}return {closed:true};};
+    terminalControl=async open=>{if(open){if(!client||client.exitCode!==null||client.signalCode!==null)await launchClient();return {opened:true};}if(client&&client.exitCode===null&&client.signalCode===null){const previous=client;await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Frontend did not exit')),5000);previous.once('exit',()=>{clearTimeout(timer);resolve();});if(!signalOwned(previous,'SIGTERM')){clearTimeout(timer);reject(Error('Frontend ownership unconfirmed'));}});if(client===previous)client=undefined;}return {closed:true};};
     process.stdout.write('OpenCode chat ready.\r\n');
   }else await launchClient();
   await finished;
@@ -227,9 +235,9 @@ async function main() {
     else if(kind==='run'||kind==='run-chat') await run(...args,...(kind==='run-chat'?[true]:[]));
     else throw new Error('Unknown mode');
   } finally {
-    stop(); if((kind==='run'||kind==='run-chat') && args[1]) {try{fs.unlinkSync(args[1]);}catch(_) {}}
+    await stop();
   }
 }
 if(require.main===module)main().catch(()=>{if(['run','run-chat'].includes(process.argv[2]))process.stderr.write('OpenCode could not start. Install v2.0.28 and Node.js 20+ in Ubuntu; check the project and selected connection.\n');else process.stdout.write(JSON.stringify({ok:false,error:'OpenCode unavailable. Check v2.0.28, Node.js 20+ and Ubuntu.'}));stop();process.exitCode=1;});
 
-module.exports={accessRules,createChat};
+module.exports={accessRules,createChat,signalOwned};

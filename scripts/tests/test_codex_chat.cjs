@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto'),{spawn}=require('node:child_process');
 const root=path.resolve(__dirname,'../..'),base=require('./fixture-paths.cjs').fixture('cx'),dir=base;for(const [from,to]of [['codex-model-catalog.cjs','codex-model-catalog.cjs'],['codex-chat.cjs','codex-chat.cjs'],['codex-control.js','codex-wire-v0.2.22.js'],['agent-receipts.cjs','agent-receipts.cjs'],['agent-attachments.cjs','agent-attachments.cjs'],['agent-action-preview.cjs','agent-action-preview.cjs'],['agent-completion-times.cjs','agent-completion-times.cjs']])fs.copyFileSync(path.join(root,'app/src/main/assets',from),path.join(dir,to));
-const {CodexChat,terminateTree,skillRead}=require(path.join(dir,'codex-chat.cjs'));const calls=[],replies=[];const response={cwd:dir,approvalPolicy:'on-request',sandbox:{type:'workspaceWrite'},thread:{id:'root-chat'},model:'fixture-model',reasoningEffort:'medium'};
+const {CodexChat,terminateTree,nativeOrigin,skillRead}=require(path.join(dir,'codex-chat.cjs'));const calls=[],replies=[];const response={cwd:dir,approvalPolicy:'on-request',sandbox:{type:'workspaceWrite'},thread:{id:'root-chat'},model:'fixture-model',reasoningEffort:'medium'};
 let release,formController;
 const rpc={async initialize(){},send(v){replies.push(v);if(v.result?.answers)queueMicrotask(()=>formController.event({method:'serverRequest/resolved',params:{threadId:formController.thread,requestId:v.id}}));},close(){},async call(method,params){calls.push({method,params});
  if(method==='account/read')return {requiresOpenaiAuth:false,account:null};
@@ -61,7 +61,7 @@ const c=new CodexChat(rpc,{endpoint:path.join(dir,'s'),access:'project',approval
  c.event({method:'turn/started',params:{threadId:c.thread,turn:{id:'shell-turn'}}});c.event({method:'turn/completed',params:{threadId:c.thread,turn:{id:'shell-turn'}}});
  c.event({id:94,method:'item/tool/call',params:{threadId:c.thread,turnId:'unknown'}});assert(replies.at(-1).error);assert(!(replies.at(-1).result));
  // Returning from the robot closes only its UI child, preserving the RPC chat.
- const hidden=spawn('/bin/sleep',['60']);c.native=hidden;
+ const hidden=spawn('/bin/sleep',['60']);c.native=hidden;c.nativeIdentity=nativeOrigin(hidden);
  assert.equal((await c.handle({op:'terminal-close'})).ok,true);assert.equal(c.native,hidden);assert(!c.returnToChat);
  c.busy=true;c.turn='terminal-turn';
  assert.equal((await c.handle({op:'terminal-exit'})).deferred,true);
@@ -70,10 +70,10 @@ const c=new CodexChat(rpc,{endpoint:path.join(dir,'s'),access:'project',approval
  await c.terminalClosing;assert.equal(c.native,null);assert.equal(c.ready,true);
  assert.equal((await c.snapshot()).needsTerminal,false);
  assert.equal((await c.handle({op:'terminal-exit'})).ok,true);
- const idle=spawn('/bin/sleep',['60']);c.native=idle;
+ const idle=spawn('/bin/sleep',['60']);c.native=idle;c.nativeIdentity=nativeOrigin(idle);
  assert.equal((await c.handle({op:'terminal-exit'})).ok,true);
  assert.equal(c.native,null);assert.equal(c.ready,true);
- const returning=spawn('/bin/sleep',['60']);c.native=returning;c.returnToChat=true;
+ const returning=spawn('/bin/sleep',['60']);c.native=returning;c.nativeIdentity=nativeOrigin(returning);c.returnToChat=true;
  const shellAfterBack=await c.handle({...q,id:'msg_'+'e'.repeat(32),kind:'shell',text:'printf after-back'});
  assert.equal(shellAfterBack.ok,true);assert.equal(c.native,null);
  assert.equal(calls.find(v=>v.method==='thread/turns/list').params.limit,1);
@@ -81,6 +81,6 @@ const c=new CodexChat(rpc,{endpoint:path.join(dir,'s'),access:'project',approval
  const broken=new CodexChat(brokenRpc,{endpoint:path.join(dir,'broken'),access:'project',approval:'on-request',cwd:dir,chat:'id',thread:'root-chat'});
  await broken.start();assert.equal(broken.ready,false);assert.equal((await broken.snapshot()).connected,false);assert.equal((await broken.snapshot()).rows.filter(r=>r.kind==='error').length,1);assert.match(broken.failure,/size limit/);assert.equal((await broken.send(q)).error,'NOT_READY');await broken.close();
  await c.close();
- const foreign=spawn('/bin/sleep',['60']);const owned=spawn('/bin/bash',['-c','sleep 60 & wait']);const ownedPid=owned.pid;await new Promise(r=>setTimeout(r,100));await terminateTree(owned);assert.notEqual(owned.exitCode===null&&owned.signalCode===null,true);assert.equal(foreign.exitCode,null);foreign.kill();await new Promise(r=>foreign.once('exit',r));
+ const foreign=spawn('/bin/sleep',['60']);const owned=spawn('/bin/bash',['-c','sleep 60 & wait']);const ownedPid=owned.pid;await new Promise(r=>setTimeout(r,100));await terminateTree(owned,nativeOrigin(owned));assert.notEqual(owned.exitCode===null&&owned.signalCode===null,true);assert.equal(foreign.exitCode,null);foreign.kill();await new Promise(r=>foreign.once('exit',r));
  fs.writeFileSync(path.join(dir,'calls.json'),JSON.stringify(calls,null,2));console.log('PASS native Codex chat adapter fixtures: scoped history/events, stable rows/receipts, no approval before answer, stale nonce/run refusal, questions, deny permissions, dedup, steer, model ACK/policy preservation, explicit Shell, unsupported fail-closed, owned-tree cleanup without touching foreign child');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -29,6 +29,17 @@ final class AgentActionTextView extends AppCompatTextView {
 
     AgentActionTextView(Context context) { super(context); }
 
+    private int tileIcon, tileTint, tileBackground;
+
+    void actionTile(int icon, int tint, int background) {
+        if (icon == tileIcon && tint == tileTint && background == tileBackground) return;
+        tileIcon = icon;
+        tileTint = tint;
+        tileBackground = background;
+        setCompoundDrawablesRelative(WorkspaceIconButton.tile(getContext(), icon, tint, background, 24, 16), null, null, null);
+        setCompoundDrawablePadding(WorkspaceDialogs.dp(getContext(), 8));
+    }
+
     void present(String text, boolean active) {
         running = active;
         if (!target.equals(text)) {

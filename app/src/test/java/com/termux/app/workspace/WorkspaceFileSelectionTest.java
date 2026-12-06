@@ -28,7 +28,9 @@ public class WorkspaceFileSelectionTest {
   rows.getChildAt(1).performLongClick();View sort=((AlertDialog)get("dialog")).findViewById(android.R.id.content).findViewWithTag("workspace-file-sort");assertNotNull(sort);
   ViewGroup navigation=(ViewGroup)sort.getParent();assertEquals(sort,navigation.getChildAt(navigation.getChildCount()-1));assertTrue(Arrays.asList("Home directory","Домашний каталог").contains(navigation.getChildAt(navigation.getChildCount()-2).getContentDescription().toString()));
   sort.performClick();AlertDialog menu=ShadowAlertDialog.getLatestAlertDialog();Shadows.shadowOf(menu).clickOnItem(FileSort.Order.SIZE_DESC.ordinal());
-  assertEquals(FileSort.Order.SIZE_DESC,FileSort.read(activity));assertEquals("large.zip",((TextView)((ViewGroup)rows.getChildAt(0)).getChildAt(1)).getText().toString().split("\n")[0].substring(3));
+  assertEquals(FileSort.Order.SIZE_DESC,FileSort.read(activity));TextView firstFile=(TextView)((ViewGroup)rows.getChildAt(0)).getChildAt(1);
+  assertNotNull(firstFile.getCompoundDrawablesRelative()[0]);
+  assertEquals("large.zip",firstFile.getText().toString().split("\n")[0]);
   assertEquals(1,((Map<?,?>)get("transferSelection")).size());assertTrue(((Map<?,?>)get("transferSelection")).containsKey(one.path));assertTrue(((AlertDialog)get("dialog")).isShowing());
  }
 

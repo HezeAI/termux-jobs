@@ -1,12 +1,45 @@
 #!/bin/sh
 # Resolve a version-specific path once per launch. The active link is never
 # passed to a controller, so concurrent updates cannot switch its child CLI.
-jobs_agent_cli_antigravity_pinned_version() {
-    printf '%s\n' 1.5.13
+jobs_agent_cli_pinned_version() {
+    case "$1" in
+        codex) printf '%s\n' 0.171.0;;
+        claude) printf '%s\n' 2.1.330;;
+        antigravity) printf '%s\n' 1.5.14;;
+        *) return 1;;
+    esac
 }
-jobs_agent_cli_antigravity_pinned_path() {
-    printf '%s\n' "$HOME/.local/share/termux-jobs/antigravity-cli/$(jobs_agent_cli_antigravity_pinned_version)/agy"
-}
+jobs_agent_cli_private_path() (
+    version=${2:-$(jobs_agent_cli_pinned_version "$1")} || return 1
+    base="$HOME/.local/share/termux-jobs"
+    case "$1" in
+        codex) printf '%s\n' "$base/codex-cli/$version/vendor/aarch64-unknown-linux-musl/bin/codex";;
+        claude) printf '%s\n' "$base/claude-code/$version/claude";;
+        antigravity) printf '%s\n' "$base/antigravity-cli/$version/agy";;
+        *) return 1;;
+    esac
+)
+jobs_agent_cli_private() (
+    # Keep existing private runtimes eligible; only a missing CLI uses the new pin.
+    case "$1" in
+        codex) prior=0.163.0;;
+        claude) prior=2.1.296;;
+        antigravity)
+            [ "${JOBS_AGENT_UBUNTU:-}" = ubuntu-ai ] || return 1
+            prior=1.5.13;;
+        *) return 1;;
+    esac
+    for version in "$(jobs_agent_cli_pinned_version "$1")" "$prior"; do
+        binary=$(jobs_agent_cli_private_path "$1" "$version") || return 1
+        [ -f "$binary" ] && [ -x "$binary" ] || continue
+        if [ "$1" = antigravity ]; then
+            [ ! -L "${binary%/*}" ] && [ ! -L "$binary" ] || continue
+        fi
+        printf '%s\n' "$binary"
+        return 0
+    done
+    return 1
+)
 jobs_agent_cli_managed() (
     [ "${JOBS_AGENT_UBUNTU:-}" = ubuntu-ai ] || return 1
     case "$1" in
@@ -32,18 +65,9 @@ jobs_agent_cli_binary() (
             binary=$(command -v codex) || binary=
             case "$binary" in
                 /*) [ -x "$binary" ] && { printf '%s\n' "$binary"; return; };;
-            esac
-            binary="$HOME/.local/share/termux-jobs/codex-cli/0.163.0/vendor/aarch64-unknown-linux-musl/bin/codex";;
-        claude)
-            binary="$HOME/.local/share/termux-jobs/claude-code/2.1.296/claude";;
-        antigravity)
-            [ "${JOBS_AGENT_UBUNTU:-}" = ubuntu-ai ] || return 1
-            binary=$(jobs_agent_cli_antigravity_pinned_path)
-            [ -d "${binary%/*}" ] && [ ! -L "${binary%/*}" ] &&
-                [ -f "$binary" ] && [ ! -L "$binary" ] || return 1;;
-        *) return 1;;
+            esac;;
     esac
-    [ -x "$binary" ] && printf '%s\n' "$binary"
+    jobs_agent_cli_private "$1"
 )
 jobs_agent_cli_codex_path() {
     if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(Number(process.versions.node.split(".")[0])>=20?0:1)' >/dev/null 2>&1; then

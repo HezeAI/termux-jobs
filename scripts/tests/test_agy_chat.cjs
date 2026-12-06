@@ -320,10 +320,27 @@ async function socketProtocol() {
     assert.equal((await request(socket, q('chat-snapshot'))).authRequired, true);
     assert.equal((await request(socket, q('permission'), true)).permission, null);
     await assert.rejects(serve(state, path.join(root, 'two.sock'), session, process.execPath), {code: 'EADDRINUSE'});
-    assert.equal((await request(socket, q('stop'))).stopped, true);
+    const neighborSocket=path.join(root,'neighbor.sock'),neighborSession=session+'-neighbor',neighborRuntime=fakeRuntime();
+    const neighborFinished=serve(state,neighborSocket,neighborSession,process.execPath,'',neighborRuntime.options);
+    for(let i=0;i<100&&!fs.existsSync(neighborSocket);i++)await new Promise(r=>setTimeout(r,10));
+    const stopped = await request(socket, q('stop'));
+    assert.equal(stopped.stopped, true);
+    assert.equal(stopped.stopConfirmed, true);
     await finished;
     await settle();
     assert.equal(fs.existsSync(socket), false);
+    assert.equal(fs.readFileSync(socket + '.helper-start', 'utf8'), 'L');
+    assert.equal(fs.readFileSync(socket + '.helper-exited', 'utf8'), 'x');
+    assert.equal((await request(neighborSocket,{op:'chat-snapshot',session:neighborSession})).session,neighborSession);
+    assert.equal((await request(neighborSocket,{op:'stop',session:neighborSession})).stopConfirmed,true);
+    await neighborFinished;
+    assert.equal(fs.readFileSync(neighborSocket+'.helper-exited','utf8'),'x');
+    const lostSocket=path.join(root,'lost.sock'),lostSession=session+'-lost',lostRuntime=fakeRuntime();
+    const lostFinished=serve(state,lostSocket,lostSession,process.execPath,'',lostRuntime.options);
+    for(let i=0;i<100&&!fs.existsSync(lostSocket);i++)await new Promise(r=>setTimeout(r,10));
+    await new Promise((resolve,reject)=>{const c=net.connect(lostSocket,()=>c.write(JSON.stringify({op:'stop',session:lostSession})+'\n',()=>{c.destroy();resolve();}));c.on('error',reject);});
+    await lostFinished;
+    assert.equal(fs.readFileSync(lostSocket+'.helper-exited','utf8'),'x');
 }
 
 (async () => {

@@ -7,6 +7,7 @@ final class ByteQueue {
     private int mHead;
     private int mStoredBytes;
     private boolean mOpen = true;
+    private boolean mAcceptWrites = true;
 
     public ByteQueue(int size) {
         mBuffer = new byte[size];
@@ -67,14 +68,14 @@ final class ByteQueue {
 
         synchronized (this) {
             while (lengthToWrite > 0) {
-                while (bufferLength == mStoredBytes && mOpen) {
+                while (bufferLength == mStoredBytes && mOpen && mAcceptWrites) {
                     try {
                         wait();
                     } catch (InterruptedException e) {
                         // Ignore.
                     }
                 }
-                if (!mOpen) return false;
+                if (!mOpen || !mAcceptWrites) return false;
                 final boolean wasEmpty = mStoredBytes == 0;
                 int bytesToWriteBeforeWaiting = Math.min(lengthToWrite, bufferLength - mStoredBytes);
                 lengthToWrite -= bytesToWriteBeforeWaiting;
@@ -104,5 +105,10 @@ final class ByteQueue {
             }
         }
         return true;
+    }
+    /** Wake input writers without closing the PTY or disconnecting its reader. */
+    synchronized void stopAcceptingWrites() {
+        mAcceptWrites = false;
+        notifyAll();
     }
 }

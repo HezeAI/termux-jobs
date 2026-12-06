@@ -44,10 +44,10 @@ guest_git = fixture_bin / "git"
 guest_git.write_text(f"#!{BASH}\nprintf 'git version 2.53.0\\n'\n")
 guest_git.chmod(0o700)
 
-version = "1.5.13"
+version = "1.5.14"
 real_sha512 = (
-    "dccea2eb455099f5175f0c87cc47b38fcefe4cb0cb44dea3927469bb4bbf68ac3c0b"
-    "30fc04affb24c17e90959386a93c3785e8e4b8b1a3338ca4e4d57b80057b"
+    "c9b29bba475f63a1a80161ae93ba72b221c7a586d9851e4d0061546704bab66d6b2"
+    "760b25d716d191724fc7564f3246456ee151e28aa37af48dbcd72bdc6c463"
 )
 binary = FIXTURE / "antigravity"
 binary.write_text(f"""#!{BASH}
@@ -168,7 +168,7 @@ assert not list(private_binary(home).parents[1].glob(".install-*"))
 home, output = run("installed", r'''
 export JOBS_AGENT_SETUP_ALLOWED=1
 jobs_agent_prepare gemini antigravity
-[[ $JOBS_AGY_BIN == "$(jobs_agy_pinned_binary)" ]]
+[[ $JOBS_AGY_BIN == */antigravity-cli/1.5.14/agy ]]
 [[ $JOBS_AGY_NODE == /* && -x $JOBS_AGY_NODE ]]
 [[ $AGY_CLI_DISABLE_AUTO_UPDATE == true ]]
 jobs_agent_check gemini antigravity
@@ -178,6 +178,15 @@ assert "READY:agy-cli" in output and private_binary(home).stat().st_mode & 0o777
 assert private_binary(home).read_bytes() == binary.read_bytes()
 run("retry", "jobs_agent_prepare gemini antigravity", home=home)
 assert (home / "downloads").read_text().splitlines() == ["download"]
+
+legacy_home = FIXTURE / "legacy-private"
+legacy = legacy_home / ".local/share/termux-jobs/antigravity-cli/1.5.13/agy"
+legacy.parent.mkdir(parents=True)
+shutil.copyfile(private_binary(home), legacy)
+legacy.chmod(0o700)
+run("legacy-private", 'jobs_agent_prepare gemini antigravity; [[ $JOBS_AGY_BIN == */antigravity-cli/1.5.13/agy ]]',
+    home=legacy_home)
+assert not (legacy_home / "downloads").exists()
 
 managed = home / ".local/share/termux-jobs/cli-updates/antigravity/1.6.0/agy"
 managed.parent.mkdir(parents=True)
@@ -191,10 +200,10 @@ jobs_agent_prepare gemini antigravity
 
 broken_home = FIXTURE / "probe-failure"
 bad_probe = FIXTURE / "incorrect-version"
-bad_probe.write_text(f"#!{BASH}\nprintf 'agy version 1.5.130\\n'\n")
+bad_probe.write_text(f"#!{BASH}\nprintf 'agy version 1.5.140\\n'\n")
 bad_probe.chmod(0o700)
 run(
-    "probe-failure", 'jobs_agy_probe "$BAD_PROBE" 1.5.13 "$HOME/private"',
+    "probe-failure", 'jobs_agy_probe "$BAD_PROBE" 1.5.14 "$HOME/private"',
     home=broken_home, extra={"BAD_PROBE": str(bad_probe)}, success=False,
 )
 
@@ -202,7 +211,7 @@ missing_capability = FIXTURE / "missing-conversation-option"
 missing_capability.write_text(binary.read_text().replace(" --conversation", ""))
 missing_capability.chmod(0o700)
 run(
-    "missing-capability", 'jobs_agy_probe "$BAD_PROBE" 1.5.13 "$HOME/private"',
+    "missing-capability", 'jobs_agy_probe "$BAD_PROBE" 1.5.14 "$HOME/private"',
     extra={"BAD_PROBE": str(missing_capability)}, success=False,
 )
 
@@ -210,7 +219,7 @@ failed_help = FIXTURE / "failed-help-binary"
 failed_help.write_text(binary.read_text().replace("--conversation >&2;;", "--conversation >&2; exit 9;;"))
 failed_help.chmod(0o700)
 run(
-    "failed-help", 'jobs_agy_probe "$BAD_PROBE" 1.5.13 "$HOME/private"',
+    "failed-help", 'jobs_agy_probe "$BAD_PROBE" 1.5.14 "$HOME/private"',
     extra={"BAD_PROBE": str(failed_help)}, success=False,
 )
 

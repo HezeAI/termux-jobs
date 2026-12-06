@@ -209,6 +209,7 @@ final class AgentChatUi {
         };projectReaders.add(source);return source;
     }
     boolean showing(){return selected()&&nativeChat&&terminal==null;}
+    View glassBackdrop(){return !terminalVisible()&&view.getVisibility()==View.VISIBLE?view.scroll:activity.getTerminalView();}
     private java.util.function.BooleanSupplier externalDisplay=()->false;
     void externalDisplay(java.util.function.BooleanSupplier value){externalDisplay=value;}
     void sync(){
@@ -217,6 +218,7 @@ final class AgentChatUi {
         String next=eligible()?key(current.get()):"";
         boolean nowVisible=selected();if(wasVisible&&!nowVisible){generation++;loading=false;olderLoading=false;olderQueued=false;view.olderState(false,null);if(terminal!=null)terminal.dismissImmediately();if(details!=null)details.dismiss();if(formDialog!=null)formDialog.dismiss();if(vertexDialog!=null)vertexDialog.dismiss();}wasVisible=nowVisible;
         if(!next.equals(owner)){
+            WorkspaceGlass.invalidateHistory(activity);
             if(!owner.isEmpty()){extraByOwner.put(owner,extraVisible);while(extraByOwner.size()>32)extraByOwner.remove(extraByOwner.keySet().iterator().next());}
             restoreChatKeys();extraVisible=extraByOwner.getOrDefault(next,false);
             if(!owner.isEmpty()){savePresentation();}
@@ -340,7 +342,7 @@ final class AgentChatUi {
                     notifyProjectFilesIfChanged();
                     return;
                 }if(r==null||!r.optBoolean("nativeChat")){if(r!=null){resolved=true;nativeChat=false;connected=false;sync();}if(r==null){transportFailed=true;connected=false;connectionFailure();}else view.connection("");return;}
-                indicator=AgentIndicatorState.from(r,false);boolean authChanged=codexAuthRequired!=r.optBoolean("authRequired");codexAuthRequired=r.optBoolean("authRequired");transportFailed=false;attachmentsSupported=r.optBoolean("attachmentsSupported");connected=r.optBoolean("connected");String actualSession=r.optString("session");if((p.geminiAgent||p.claudeAgent||p.environment.equals("codex")||p.aiAgent.equals("opencode"))&&!actualSession.equals(nativeSession)){view.historyBaseline();if(!nativeSession.isEmpty()){generation++;olderQueued=false;view.olderState(false,null);actionNotice="";rows.clear();older="";historyExhausted=false;requestStamp="";view.clear();if(details!=null)details.dismiss();if(formDialog!=null)formDialog.dismiss();if(vertexDialog!=null)vertexDialog.dismiss();}nativeSession=actualSession;modelConnection=null;}
+                indicator=AgentIndicatorState.from(r,false);boolean authChanged=codexAuthRequired!=r.optBoolean("authRequired");codexAuthRequired=r.optBoolean("authRequired");transportFailed=false;attachmentsSupported=r.optBoolean("attachmentsSupported");connected=r.optBoolean("connected");String actualSession=r.optString("session");if((p.geminiAgent||p.claudeAgent||p.environment.equals("codex")||p.aiAgent.equals("opencode"))&&!actualSession.equals(nativeSession)){WorkspaceGlass.invalidateHistory(activity);view.historyBaseline();if(!nativeSession.isEmpty()){generation++;olderQueued=false;view.olderState(false,null);actionNotice="";rows.clear();older="";historyExhausted=false;requestStamp="";view.clear();if(details!=null)details.dismiss();if(formDialog!=null)formDialog.dismiss();if(vertexDialog!=null)vertexDialog.dismiss();}nativeSession=actualSession;modelConnection=null;}
                 modelConnection=r.optJSONObject("modelConnection");modelConnectionView();
                 String model=AiAgentsUi.sessionModelLabel(p,r.optJSONObject("model"));boolean modelChanged=!model.equals(currentModel);currentModel=model;boolean changed=!stopToken.equals(r.optString("stopToken"))||authChanged||modelChanged||busy!=r.optBoolean("busy")||requiresTerminal!=r.optBoolean("needsTerminal");requiresTerminal=r.optBoolean("needsTerminal");nativeChat=true;resolved=true;busy=r.optBoolean("busy");if(stopAwaiting&&!busy){stopAwaiting=false;actionNotice=tr("Агент больше не выполняет запрос.","The agent is no longer running a request.");}stopToken=r.optString("stopToken");requestTiming=r.optJSONObject("requestTiming");directShell=r.optBoolean("directShell");sync();layoutChatKeys();syncExtraKeys();if(changed)visibilityChanged.run();
                 mergeHistoryRows(r,false,p);connectionState(r);view.liveRows(new ArrayList<>(rows.values()),!older.isEmpty(),busy);requests(r.optJSONObject("permission"),r.optJSONArray("forms"),r.optBoolean("needsTerminal"),r.optString("questionSupport"));if(p.environment.equals("codex")&&codexLoginTerminal&&!codexAuthRequired&&connected&&terminal!=null)terminal.dismissImmediately();

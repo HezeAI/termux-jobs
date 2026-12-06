@@ -113,12 +113,14 @@ final class AgentInstructionsUi {
             };
             LinearLayout title=new LinearLayout(activity);title.setGravity(Gravity.CENTER_VERTICAL);title.setPadding(dp(16),dp(6),dp(10),dp(6));
             TextView heading=text(sessionBound?t("Инструкции проекта","Project instructions"):label(activity));heading.setTextSize(20);heading.setTypeface(null,Typeface.BOLD);title.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-            refresh=new ImageButton(activity);refresh.setTag("instructions-refresh");refresh.setImageResource(com.termux.R.drawable.workspace_server_refresh);refresh.setBackground(WorkspaceDialogs.background(activity,false));refresh.setPadding(dp(12),dp(12),dp(12),dp(12));refresh.setContentDescription(t("Обновить","Refresh"));
+            refresh=new ImageButton(activity);refresh.setTag("instructions-refresh");refresh.setImageDrawable(WorkspaceIconButton.menuGlyph(activity,com.termux.R.drawable.workspace_server_refresh,22));refresh.setBackground(WorkspaceDialogs.background(activity,false));refresh.setPadding(dp(6),dp(6),dp(6),dp(6));refresh.setContentDescription(t("Обновить","Refresh"));
             refresh.setTooltipText(t("Обновить","Refresh"));
             refresh.setOnClickListener(v->reloadSelectedFile());title.addView(refresh,new LinearLayout.LayoutParams(dp(48),dp(48)));((AlertDialog)dialog).setCustomTitle(title);((AlertDialog)dialog).setView(root,0,0,0,0);selectTabs();
             dialog.setOnDismissListener(d->{closed=true;epoch++;if(creationDialog!=null){creationDialog.dismiss();}if(browser!=null)browser.close();if(importPicker!=null)importPicker.close();synchronized(this){if(importFiles!=null)importFiles.close();}worker.shutdown();handler.removeCallbacksAndMessages(null);});
+            WorkspaceGlass.Kind glass = WorkspaceGlass.menuKind(activity);
             dialog.setCanceledOnTouchOutside(true);dialog.show();
             AgentManagerLayout.keyboard(dialog);
+            WorkspaceGlass.window(dialog.getWindow(),glass,20);
             root.setFocusableInTouchMode(true);root.requestFocus();load();
         }
         void selected(TextView view,boolean selected){

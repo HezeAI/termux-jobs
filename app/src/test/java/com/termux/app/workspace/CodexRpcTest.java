@@ -11,6 +11,26 @@ import org.json.JSONObject;
 import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class) @Config(sdk=28, application=Application.class)
 public class CodexRpcTest {
+    @Test public void onlyExactCancelledStartReceiptConfirmsMissingRun() throws Exception {
+        File files=java.nio.file.Files.createTempDirectory("codex-gate-proof").toFile();
+        WorkspaceStore.Session profile=new WorkspaceStore.Session();
+        File socket=CodexSessionShell.socket(files,profile);assertTrue(socket.getParentFile().mkdirs());
+        File gate=new File(socket.getAbsolutePath()+".v4-start");
+        assertFalse(CodexRpc.stopConfirmed(files,profile));
+        java.nio.file.Files.write(gate.toPath(),new byte[]{'C','x'});assertFalse(CodexRpc.stopConfirmed(files,profile));
+        java.nio.file.Files.write(gate.toPath(),new byte[]{'C'});assertTrue(CodexRpc.stopConfirmed(files,profile));
+    }
+    @Test public void androidChatRequiresItsOwnExitOrCancellationEvidence() throws Exception {
+        File files=java.nio.file.Files.createTempDirectory("codex-chat-gate").toFile();WorkspaceStore.Session profile=new WorkspaceStore.Session();profile.codexChatV4=true;
+        File socket=CodexSessionShell.socket(files,profile);assertTrue(socket.getParentFile().mkdirs());java.nio.file.Files.write(new File(socket+".v4-exited").toPath(),new byte[]{'x'});
+        File start=new File(socket+".v4-chat-start"),exit=new File(socket+".v4-chat-exited");assertFalse(CodexRpc.stopConfirmed(files,profile));java.nio.file.Files.write(start.toPath(),new byte[]{'L'});assertFalse(CodexRpc.stopConfirmed(files,profile));java.nio.file.Files.write(exit.toPath(),new byte[]{'x'});assertTrue(CodexRpc.stopConfirmed(files,profile));
+    }
+    @Test public void mixedCodexRunEvidenceRemainsIndependent() throws Exception {
+        File files=java.nio.file.Files.createTempDirectory("codex-mixed").toFile();WorkspaceStore.Session p=new WorkspaceStore.Session();p.codexChatV4=true;File socket=CodexSessionShell.socket(files,p);assertTrue(socket.getParentFile().mkdirs());
+        java.nio.file.Files.write(new File(socket+".v4-start").toPath(),new byte[]{'L'});java.nio.file.Files.write(new File(socket+".v4-exited").toPath(),new byte[]{'x'});java.nio.file.Files.write(new File(socket+".v4-chat-start").toPath(),new byte[]{'C'});assertTrue(CodexRpc.cancelNeverStarted(files,p));
+        java.nio.file.Files.write(new File(socket+".v4-exited").toPath(),new byte[]{'x','x'});assertFalse(CodexRpc.cancelNeverStarted(files,p));
+        java.nio.file.Files.write(new File(socket+".v4-start").toPath(),new byte[]{'C'});java.nio.file.Files.write(new File(socket+".v4-chat-start").toPath(),new byte[]{'L'});java.nio.file.Files.write(new File(socket+".v4-chat-exited").toPath(),new byte[]{'x'});assertTrue(CodexRpc.cancelNeverStarted(files,p));
+    }
     @org.junit.Before public void useRussianUi(){WorkspaceLanguage.select(org.robolectric.RuntimeEnvironment.application,"ru");WorkspaceText.resources=WorkspaceLanguage.wrap(org.robolectric.RuntimeEnvironment.application).getResources();}
     @Test public void queuedStopKeepsItsOriginalSocketAfterTheProfileRelaunches() throws Exception {
         File files=java.nio.file.Files.createTempDirectory("codex-owned-stop").toFile();

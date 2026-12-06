@@ -1,0 +1,203 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<canvas id="glass"></canvas>
+<script>
+'use strict';
+// One WebView call per frame. Only bounded raw backdrop pixels enter the renderer.
+(function () {
+  const canvas = document.getElementById('glass');
+  let gl = null, program = null, texture = null, buffer = null;
+  const maxPixels = 72000;
+  const vertex = `#version 300 es
+    in vec2 position;
+    void main() { gl_Position = vec4(position, 0.0, 1.0); }
+  `;
+  const fragment = `#version 300 es
+    precision highp float;
+    uniform sampler2D backdrop;
+    uniform vec2 size;
+    uniform float radius;
+    uniform float density;
+    uniform bool fluted;
+    out vec4 color;
+    float roundedBox(vec2 p, vec2 halfSize, float r) {
+      vec2 q = abs(p) - halfSize + r;
+      return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+    }
+    float shape(vec2 p, vec2 halfSize, float r) {
+      return roundedBox(p, halfSize, r);
+    }
+    vec4 readBackdrop(vec2 pixel) {
+      return texture(backdrop, clamp(pixel / size, vec2(0.5) / size, vec2(1.0) - vec2(0.5) / size));
+    }
+    void main() {
+      vec2 p = gl_FragCoord.xy - size * 0.5;
+      // Leave space inside the supplied image for a soft shadow.
+      float inset = min(3.0 * density, min(size.x, size.y) * 0.14);
+      vec2 halfSize = max(size * 0.5 - vec2(inset), vec2(0.5));
+      float r = clamp(radius, 0.0, min(halfSize.x, halfSize.y));
+      float d = shape(p, halfSize, r);
+      float aa = max(fwidth(d), 0.75);
+      float mask = 1.0 - smoothstep(-aa, aa, d);
+      float shadowDist = shape(p - vec2(0.0, -1.5 * density), halfSize, r);
+      float shadow = (1.0 - smoothstep(0.0, max(3.0 * density, 0.75), shadowDist)) * (1.0 - mask) * 0.24;
+      if (!fluted && -d >= max(2.0 * density, 0.001)) {
+        float coverage = mask * 0.8;
+        float alpha = coverage + shadow;
+        color = vec4(alpha > 0.0 ? vec3(0.08, 0.09, 0.10) * (coverage / alpha) : vec3(0.0), alpha);
+        return;
+      }
+      float stepSize = 0.75;
+      vec2 grad = vec2(shape(p + vec2(stepSize, 0.0), halfSize, r) - shape(p - vec2(stepSize, 0.0), halfSize, r),
+                       shape(p + vec2(0.0, stepSize), halfSize, r) - shape(p - vec2(0.0, stepSize), halfSize, r));
+      vec2 normal = grad / max(length(grad), 0.0001);
+      float edgeWidth = max(8.0 * density, 1.0);
+      float edge = exp(-abs(d) / edgeWidth);
+      vec2 displacement = -normal * edge * (4.0 * density);
+      float ridge = 0.0;
+      if (fluted) {
+        float phase = (gl_FragCoord.x / density) / 18.0;
+        float wave = cos(phase * 6.28318530718);
+        displacement += vec2(3.2 * density * wave, 0.0);
+        ridge = pow(max(wave, 0.0), 8.0) * 0.03;
+      }
+      vec2 sampleAt = gl_FragCoord.xy;
+      vec4 cR = readBackdrop(sampleAt + displacement * 1.12);
+      vec4 cG = readBackdrop(sampleAt + displacement);
+      vec4 cB = readBackdrop(sampleAt + displacement * 0.88);
+      vec3 rgb = vec3(cR.r, cG.g, cB.b);
+      if (fluted) {
+        vec2 blur = vec2(0.0, 1.1 * density);
+        vec3 up = readBackdrop(sampleAt + displacement + blur).rgb;
+        vec3 down = readBackdrop(sampleAt + displacement - blur).rgb;
+        rgb = rgb * 0.6 + (up + down) * 0.2;
+      }
+      // Tone down refracted content underneath the native foreground controls.
+      rgb = mix(rgb, vec3(0.08, 0.09, 0.10), fluted ? 0.43 : 0.27);
+      float peak = max(rgb.r, max(rgb.g, rgb.b));
+      // Scale all channels together so ANSI hue and the refraction pattern survive.
+      rgb *= min(1.0, 0.20 / max(peak, 0.0001));
+      float directional = max(dot(normal, normalize(vec2(-0.65, 1.0))), 0.0) * 0.32
+                        + max(dot(normal, normalize(vec2(0.65, -1.0))), 0.0) * 0.18;
+      rgb = mix(rgb, vec3(1.0), clamp(exp(-abs(d) / max(1.5 * density, 0.75)) * directional + ridge, 0.0, 0.5));
+      if (!fluted) {
+        float rim = 1.0 - smoothstep(0.0, max(2.0 * density, 0.001), max(-d, 0.0));
+        float coverage = mask * mix(0.8, 1.0, rim);
+        float alpha = coverage + shadow;
+        vec3 liquid = mix(vec3(0.08, 0.09, 0.10), rgb, rim);
+        // WebGL readback is straight alpha; the black shadow contributes no RGB.
+        color = vec4(alpha > 0.0 ? liquid * (coverage / alpha) : vec3(0.0), alpha);
+        return;
+      }
+      float alpha = mask * cG.a + shadow;
+      // Canvas output is straight alpha; shadow is black.
+      color = vec4(alpha > 0.0 ? rgb * (mask * cG.a / alpha) : vec3(0.0), alpha);
+    }
+  `;
+  function fail(message) { return 'error:' + String(message).slice(0, 180); }
+  function compile(type, source) {
+    const shader = gl.createShader(type);
+    if (!shader) throw Error('shader allocation failed');
+    gl.shaderSource(shader, source); gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const message = gl.getShaderInfoLog(shader); gl.deleteShader(shader);
+      throw Error('shader compile failed: ' + message);
+    }
+    return shader;
+  }
+  function init() {
+    if (program) return;
+    gl = canvas.getContext('webgl2', {alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: false, antialias: false});
+    if (!gl || gl.isContextLost()) throw Error('WebGL2 unavailable');
+    const vs = compile(gl.VERTEX_SHADER, vertex), fs = compile(gl.FRAGMENT_SHADER, fragment);
+    program = gl.createProgram();
+    if (!program) throw Error('program allocation failed');
+    gl.attachShader(program, vs); gl.attachShader(program, fs); gl.linkProgram(program);
+    gl.deleteShader(vs); gl.deleteShader(fs);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      const message = gl.getProgramInfoLog(program); gl.deleteProgram(program); program = null;
+      throw Error('shader link failed: ' + message);
+    }
+    buffer = gl.createBuffer(); texture = gl.createTexture();
+    if (!buffer || !texture) { program = null; throw Error('WebGL allocation failed'); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+    gl.useProgram(program);
+    const location = gl.getAttribLocation(program, 'position');
+    gl.enableVertexAttribArray(location); gl.vertexAttribPointer(location, 2, gl.FLOAT, false, 0, 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.uniform1i(gl.getUniformLocation(program, 'backdrop'), 0);
+  }
+  canvas.addEventListener('webglcontextlost', function (event) {
+    event.preventDefault(); program = null; buffer = null; texture = null;
+  });
+  canvas.addEventListener('webglcontextrestored', function () { program = null; });
+  window.prepareGlass = function () {
+    try { init(); return 'ready'; }
+    catch (e) { return fail(e.message || e); }
+  };
+  window.renderGlass = function (argbBase64, widthPx, heightPx, radiusPx, density, mode) {
+    if (!Number.isInteger(widthPx) || !Number.isInteger(heightPx) || widthPx < 1 || heightPx < 1 ||
+        widthPx * heightPx > maxPixels || !Number.isFinite(radiusPx) || radiusPx < 0 ||
+        !Number.isFinite(density) || density <= 0 || (mode !== 'liquid' && mode !== 'fluted')) {
+      return fail('invalid render arguments');
+    }
+    const rowBytes = widthPx * 4;
+    const byteCount = rowBytes * heightPx;
+    if (typeof argbBase64 !== 'string' || argbBase64.length !== 4 * Math.ceil(byteCount / 3)) {
+      return fail('invalid pixel payload');
+    }
+    try {
+      init();
+      if (gl.isContextLost()) throw Error('WebGL context lost');
+      const limit = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+      if (widthPx > limit || heightPx > limit) throw Error('frame exceeds WebGL limits');
+      const argb = atob(argbBase64.replace(/-/g, '+').replace(/_/g, '/'));
+      if (argb.length !== byteCount) throw Error('pixel count differs from requested size');
+      const pixels = new Uint8Array(byteCount);
+      for (let y = 0; y < heightPx; y++) {
+        let source = y * rowBytes;
+        let destination = (heightPx - 1 - y) * rowBytes;
+        for (let x = 0; x < widthPx; x++, source += 4, destination += 4) {
+          pixels[destination] = argb.charCodeAt(source + 1);
+          pixels[destination + 1] = argb.charCodeAt(source + 2);
+          pixels[destination + 2] = argb.charCodeAt(source + 3);
+          pixels[destination + 3] = argb.charCodeAt(source);
+        }
+      }
+      if (canvas.width !== widthPx) canvas.width = widthPx;
+      if (canvas.height !== heightPx) canvas.height = heightPx;
+      gl.viewport(0, 0, widthPx, heightPx);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, widthPx, heightPx, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      gl.uniform2f(gl.getUniformLocation(program, 'size'), widthPx, heightPx);
+      gl.uniform1f(gl.getUniformLocation(program, 'radius'), radiusPx);
+      gl.uniform1f(gl.getUniformLocation(program, 'density'), density);
+      gl.uniform1i(gl.getUniformLocation(program, 'fluted'), mode === 'fluted' ? 1 : 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.readPixels(0, 0, widthPx, heightPx, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      const error = gl.getError();
+      if (error !== gl.NO_ERROR || gl.isContextLost()) throw Error('WebGL readback failed: ' + error);
+      const rows = [];
+      for (let y = heightPx - 1; y >= 0; y--) {
+        const start = y * rowBytes;
+        for (let offset = start; offset < start + rowBytes; offset += 8192) {
+          rows.push(String.fromCharCode.apply(null, pixels.subarray(offset, Math.min(offset + 8192, start + rowBytes))));
+        }
+      }
+      return btoa(rows.join('')).replace(/\+/g, '-').replace(/\//g, '_');
+    } catch (e) { return fail(e.message || e); }
+  };
+  window.renderGlassFrames = function (frames) {
+    if (!Array.isArray(frames) || frames.length < 1 || frames.length > 8 ||
+        frames.some(frame => !Array.isArray(frame) || frame.length !== 6) ||
+        frames.reduce((pixels, frame) => pixels + frame[1] * frame[2], 0) > maxPixels) return [];
+    return frames.map(frame => window.renderGlass(...frame));
+  };
+}());
+</script>

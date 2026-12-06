@@ -90,7 +90,7 @@ final class AgentInstructions {
         }
         String guest=instructionMount();
         String runtime=agent.equals("codex")?AgentPreparation.codexPath(guest,environment)
-            :agent.equals("claude")?AgentPreparation.cliResolver(guest,environment)+"JOBS_CLAUDE_MANAGED=$(jobs_agent_cli_managed claude) || JOBS_CLAUDE_MANAGED=; export JOBS_CLAUDE_MANAGED; ":"";
+            :agent.equals("claude")?AgentPreparation.cliResolver(guest,environment)+"JOBS_CLAUDE_BINARY=$(jobs_agent_cli_binary claude) || JOBS_CLAUDE_BINARY=; export JOBS_CLAUDE_BINARY; ":"";
         String code="if [ -f \"$HOME/.bashrc\" ]; then . \"$HOME/.bashrc\" >/dev/null 2>&1; fi; "
             +runtime+"exec python3 -I "+SessionShell.quote(guest+"/agent-instructions.py")+" "+SessionShell.quote(guest+"/"+template(agent));
         return "exec proot-distro login --bind "+SessionShell.quote(launchBind(files))

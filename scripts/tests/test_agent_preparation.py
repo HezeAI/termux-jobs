@@ -94,9 +94,9 @@ assert 'READY:git' in r.stdout.splitlines()
 # A checksum failure must stop before tar/move, even when called under || return.
 run('codex-bad-hash',r'''
 command(){ if [[ $1 == -v && $2 == codex ]]; then return 1;fi;builtin command "$@"; }
-curl(){ local arg;while (($#));do if [[ $1 == -o ]];then shift;printf corrupt > "$1";break;fi;shift;done; }
+curl(){ while (($#));do if [[ $1 == --output ]];then shift;printf corrupt > "$1";break;fi;shift;done; }
 tar(){ printf bad > tar-called;return 0; }
-source "'''+str(assets/'codex-bootstrap.sh')+'"\n',False);assert not (fixture/'tar-called').exists();assert not (Path(env['HOME'])/'.local/share/termux-jobs/codex-cli/0.163.0').exists()
+source "'''+str(assets/'codex-bootstrap.sh')+'"\n',False);assert not (fixture/'tar-called').exists();assert not (Path(env['HOME'])/'.local/share/termux-jobs/codex-cli/0.171.0').exists()
 # Existing ADC is never reset/re-authenticated. A Gemini API key cannot bypass this.
 Path(env['CLOUDSDK_CONFIG']).mkdir();(Path(env['CLOUDSDK_CONFIG'])/'application_default_credentials.json').write_text('{}')
 run('existing-adc',r'''

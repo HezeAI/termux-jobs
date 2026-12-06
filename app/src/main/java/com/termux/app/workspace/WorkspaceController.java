@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.app.Dialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
@@ -65,6 +66,7 @@ public final class WorkspaceController {
         }
     }
     private final FrameLayout content;
+    private final Drawable pageBackground;
     private final List<WorkspacePackages> packageBrowsers=new ArrayList<>();
     private final List<WorkspaceFileBrowser> fileBrowsers=new ArrayList<>();
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
@@ -77,12 +79,12 @@ public final class WorkspaceController {
     private boolean activityStopped;
     private void updateTransferBorder(){if(transferBorder!=null)transferBorder.active(!closed&&!activityStopped&&screen==Screen.TERMINAL&&activity.isVisible()&&servers.transfersActive());boolean attention=!closed&&!activityStopped&&screen==Screen.TERMINAL&&activity.isVisible()&&agentChatUi!=null&&agentChatUi.requiresTerminal();if(agentTerminalBorder!=null)agentTerminalBorder.active(attention);}
     private final SessionOutputActivity outputSignal=new SessionOutputActivity();
-    public void onTerminalRedrawInteraction(){TerminalSession session=activity.getCurrentSession();if(session!=null)outputSignal.resize(session.mHandle,android.os.SystemClock.uptimeMillis());updateActivityLine();}
+    public void onTerminalRedrawInteraction(){TerminalSession session=activity.getCurrentSession();if(session!=null)outputSignal.resize(session.mHandle,android.os.SystemClock.uptimeMillis());if(glassBackdrop()==activity.getTerminalView())glass.requestRender();updateActivityLine();}
     public void onTerminalViewportChanged(){outputSignal.viewport(android.os.SystemClock.uptimeMillis());updateActivityLine();}
     private boolean activityProbePending,foregroundCommand;private String activityProbeHandle="";
     private final Runnable activityPoll=new Runnable(){public void run(){
         if(closed||activityStopped)return;updateActivityLine();updateDesktopProgramsBorder();updateComposerLimits();
-        TerminalSession session=activity.getCurrentSession();WorkspaceStore.Session profile=session==null?null:store.findByHandle(session.mHandle);
+        TerminalSession session=activity.getCurrentSession();WorkspaceStore.Session profile=session==null?null:profileFor(session);
         boolean shell=profile==null||(!profile.environment.equals("ssh")&&!profile.environment.equals("codex")&&!profile.claudeAgent&&!profile.geminiAgent&&profile.aiAgent.isEmpty());
         if(screen==Screen.TERMINAL&&activity.isVisible()&&session!=null&&session.isRunning()&&shell&&!activityProbePending){
             activityProbePending=true;final String handle=session.mHandle;final int pid=session.getPid();
@@ -91,14 +93,14 @@ public final class WorkspaceController {
         codexHandler.postDelayed(this,700);
     }};
     public void onSessionOutput(TerminalSession session){
-        if(closed||session==null)return;outputSignal.output(session.mHandle,android.os.SystemClock.uptimeMillis());updateActivityLine();
+        if(closed||session==null)return;outputSignal.output(session.mHandle,android.os.SystemClock.uptimeMillis());if(session==activity.getCurrentSession()&&glassBackdrop()==activity.getTerminalView())glass.requestRender();updateActivityLine();
     }
     private void updateActivityLine(){
         if(activityLine==null)return;updateTransferBorder();TerminalSession session=activity.getCurrentSession();boolean active=false;
         if(!activityStopped&&screen==Screen.TERMINAL&&activity.isVisible()&&session!=null&&session.isRunning()){
             active=outputSignal.active(session.mHandle,android.os.SystemClock.uptimeMillis());
             if(agentChatUi!=null&&agentChatUi.working())active=true;
-            WorkspaceStore.Session profile=store.findByHandle(session.mHandle);
+            WorkspaceStore.Session profile=profileFor(session);
             boolean shell=profile==null||(!profile.environment.equals("ssh")&&!profile.environment.equals("codex")&&!profile.claudeAgent&&!profile.geminiAgent&&profile.aiAgent.isEmpty());
             if(shell&&activityProbeHandle.equals(session.mHandle))active|=foregroundCommand;
             CodexStatus status=profile==null?null:codexStatuses.get(profile.id);
@@ -142,6 +144,7 @@ public final class WorkspaceController {
         codexHandler.postDelayed(this, 30000);
     }};
     private WorkspaceSidebar sidebar;
+    private final WorkspaceGlass glass;
     private int librarySection; // 0 commands, 1 aliases, 2 notes
     private Screen screen = Screen.TERMINAL;
     private boolean selectBaseOnStart=true;
@@ -159,12 +162,14 @@ public final class WorkspaceController {
     private TextView desktopInputButton,desktopKeysButton;
     private float swipeStart;
     private final Set<String> pendingCloses = new java.util.HashSet<>();
+    private final Set<String> stoppingHandles = new java.util.HashSet<>();
     private final Set<String> unstartedOnLoad = new java.util.HashSet<>();
     private final java.util.Map<String, WorkspaceStore.Session> pendingRestarts = new java.util.HashMap<>();
 
     private final java.util.Map<String, char[]> pendingSshPasswords = new java.util.HashMap<>();
     public WorkspaceController(TermuxActivity activity) {
         this.activity = activity;
+        glass = new WorkspaceGlass(activity, this::glassBackdrop);
         cliUpdate = new AgentCliUpdateUi(activity);
         agentResourcesOpener=source->AgentSessionResourcesUi.showProject(activity,source);
         environmentSetup=new EnvironmentSetup(activity);
@@ -174,11 +179,11 @@ public final class WorkspaceController {
         agentEnvironments=new AgentEnvironmentManager(activity,store,alias->{for(WorkspaceStore.Session p:store.sessions){TerminalSession t=liveFor(p);if(alias.equals(AgentEnvironments.scope(p))&&t!=null&&t.isRunning())return true;}return false;});
         environmentSetup.removal=(choice,refresh)->agentEnvironments.remove(choice,refresh);
         agentEnvironments.prepareTools=environmentSetup::prepareOperationTools;
-        claudeLiveUi=new ClaudeLiveUi(activity,()->{TerminalSession t=activity.getCurrentSession();WorkspaceStore.Session p=t==null?null:store.findByHandle(t.mHandle);return t!=null&&t.isRunning()&&p!=null&&p.claudeAgent?p:null;},()->!closed&&!activityStopped&&screen==Screen.TERMINAL&&activity.isVisible(),(p,run,model,mode)->{if(store.sessions.contains(p)&&run.equals(p.claudeSocketId)){p.claudeModel=model;ClaudePermissions.select(p,mode);store.save();}});
-        geminiLiveUi=new GeminiLiveUi(activity,()->{TerminalSession t=activity.getCurrentSession();WorkspaceStore.Session p=t==null?null:store.findByHandle(t.mHandle);return t!=null&&t.isRunning()&&p!=null&&p.geminiAgent&&!GeminiCli.antigravity(p)?p:null;},()->!closed&&!activityStopped&&screen==Screen.TERMINAL&&activity.isVisible(),(profile,run,before,mode)->store.applyGeminiMode(profile,run,before,mode));
+        claudeLiveUi=new ClaudeLiveUi(activity,()->{TerminalSession t=activity.getCurrentSession();WorkspaceStore.Session p=t==null?null:profileFor(t);return t!=null&&t.isRunning()&&p!=null&&p.claudeAgent?p:null;},()->!closed&&!activityStopped&&screen==Screen.TERMINAL&&activity.isVisible(),(p,run,model,mode)->{if(store.sessions.contains(p)&&run.equals(p.claudeSocketId)){p.claudeModel=model;ClaudePermissions.select(p,mode);store.save();}});
+        geminiLiveUi=new GeminiLiveUi(activity,()->{TerminalSession t=activity.getCurrentSession();WorkspaceStore.Session p=t==null?null:profileFor(t);return t!=null&&t.isRunning()&&p!=null&&p.geminiAgent&&!GeminiCli.antigravity(p)?p:null;},()->!closed&&!activityStopped&&screen==Screen.TERMINAL&&activity.isVisible(),(profile,run,before,mode)->store.applyGeminiMode(profile,run,before,mode));
         claudeLiveUi.effortApplied((p,value)->{if(store.sessions.contains(p)){p.claudeEffort=value;store.save();}});
         geminiLiveUi.thinkingApplied((p,value)->{if(store.sessions.contains(p)){p.geminiThinking=value;store.save();}});
-        agentReceiptsUi=new AgentReceiptsUi(activity,()->{TerminalSession t=activity.getCurrentSession();return t!=null&&t.isRunning()?store.findByHandle(t.mHandle):null;},()->!closed&&!activityStopped&&screen==Screen.TERMINAL&&activity.isVisible()&&(agentChatUi==null||!agentChatUi.showing()));
+        agentReceiptsUi=new AgentReceiptsUi(activity,()->{TerminalSession t=activity.getCurrentSession();return t!=null&&t.isRunning()?profileFor(t):null;},()->!closed&&!activityStopped&&screen==Screen.TERMINAL&&activity.isVisible()&&(agentChatUi==null||!agentChatUi.showing()));
         activity.getTerminalView().setTranscriptTapListener(line->agentReceiptsUi.tap(line));
         servers = new WorkspaceServers(activity, (name, command) -> {
             WorkspaceStore.Session s = new WorkspaceStore.Session(); s.name = name + " · SSH";
@@ -195,6 +200,7 @@ public final class WorkspaceController {
         codexStatus = activity.findViewById(R.id.workspace_codex_status);
         activityLine=activity.findViewById(R.id.workspace_session_activity);
         content = activity.findViewById(R.id.workspace_content);
+        pageBackground = content.getBackground();
         inputRow = activity.findViewById(R.id.workspace_input);
         inputRow.setPadding(dp(12), dp(6), dp(12), dp(6));
         terminalInput = field(WorkspaceText.tr("Введите команду…"), "", true);
@@ -223,7 +229,7 @@ public final class WorkspaceController {
             return true;
         });
         toolbarVisibility = activity.getTerminalToolbarViewPager().getVisibility();
-        agentChatUi=new AgentChatUi(activity,()->{TerminalSession t=activity.getCurrentSession();return t!=null&&t.isRunning()?store.findByHandle(t.mHandle):null;},()->!closed&&!activityStopped&&screen==Screen.TERMINAL&&activity.isVisible());
+        agentChatUi=new AgentChatUi(activity,()->{TerminalSession t=activity.getCurrentSession();return t!=null&&t.isRunning()?profileFor(t):null;},()->!closed&&!activityStopped&&screen==Screen.TERMINAL&&activity.isVisible());
         agentChatUi.terminalLibrary=(section,input)->{final String handle=terminalInputHandle;chooseInputCommand(section,value->{if(java.util.Objects.equals(handle,terminalInputHandle)&&input.isAttachedToWindow()){input.setText(value);input.setSelection(input.length());}},true);};
         geminiLiveUi.chatPresentation(this::previewChatScale,store::save);claudeLiveUi.chatPresentation(this::previewChatScale,store::save);
         geminiLiveUi.permissionVisibility(()->!agentChatUi.showing());agentChatUi.composer(terminalInput,terminalInput);agentChatUi.terminalLimits(this::populateComposerLimits);
@@ -235,7 +241,7 @@ public final class WorkspaceController {
         activity.getTerminalToolbarViewPager().addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->composerViewport(inputRow.getVisibility()==View.VISIBLE?inputRow.getHeight():0));
         agentHeaderOverlay=new AgentChatHeaderOverlay(activity.findViewById(R.id.drawer_layout),activity.findViewById(R.id.workspace_terminal_tools),activityLine,header,R.id.workspace_header,pixels->{if(agentChatUi!=null)agentChatUi.headerInset(pixels);updateTerminalHeaderInset(pixels);});
         agentChatUi.onVisibilityChanged(()->{updateAgentComposer();boolean chat=agentChatUi.keepsChatPresentation();boolean focus=chat&&!wasAgentChat;wasAgentChat=chat;terminalInput.setHint(chat?tr("Сообщение ","Message ")+agentChatUi.name()+"…":WorkspaceText.tr("Введите команду…"));activity.getTerminalToolbarViewPager().setVisibility(screen==Screen.TERMINAL&&!activityStopped&&!chat?toolbarVisibility:View.GONE);if(focus)leaveAgentInputIdle();renderHeader();renderTabs();});
-        desktopUi=new WorkspaceDesktops(activity,()->{TerminalSession t=activity.getCurrentSession();return t!=null&&t.isRunning()?store.findByHandle(t.mHandle):null;},()->!closed&&!activityStopped&&screen==Screen.TERMINAL,inputRow,()->{renderCodexStatus();renderHeader();updateAgentComposer();if(sidebar!=null)sidebar.refreshSessions();},()->{
+        desktopUi=new WorkspaceDesktops(activity,()->{TerminalSession t=activity.getCurrentSession();return t!=null&&t.isRunning()?profileFor(t):null;},()->!closed&&!activityStopped&&screen==Screen.TERMINAL,inputRow,()->{renderCodexStatus();renderHeader();updateAgentComposer();if(sidebar!=null)sidebar.refreshSessions();},()->{
             boolean terminal=screen==Screen.TERMINAL&&!activityStopped;
             activity.getTerminalView().setVisibility(terminal?View.VISIBLE:View.INVISIBLE);
             activity.getTerminalView().setWorkspaceTerminalVisible(terminal);
@@ -254,8 +260,8 @@ public final class WorkspaceController {
         });
         codexHandler.postDelayed(codexPoll, 1000);
     }
-    public void onStop(){geminiInputDispatch.cancel();activityStopped=true;activity.getTerminalView().setWorkspaceTerminalVisible(false);geminiLiveUi.syncPermissionVisibility();agentReceiptsUi.syncVisibility();if(transferBorder!=null)transferBorder.active(false);if(agentTerminalBorder!=null)agentTerminalBorder.active(false);if(desktopSessionBar!=null)desktopSessionBar.working(false);codexHandler.removeCallbacks(activityPoll);if(activityLine!=null)activityLine.working(false);WorkspaceUpdates.background(activity);servers.pause();if(agentChatUi!=null)agentChatUi.sync();if(desktopUi!=null)desktopUi.sync();}
-    public void onResume(){activityStopped=false;updateDesktopProgramsBorder();activity.getTerminalView().setWorkspaceTerminalVisible(screen==Screen.TERMINAL);updateTransferBorder();codexHandler.removeCallbacks(activityPoll);codexHandler.post(activityPoll);servers.resume();if(agentChatUi!=null)agentChatUi.sync();if(desktopUi!=null)desktopUi.sync();WorkspaceUpdates.automatic(activity,()->{if(!closed)renderHeader();});}
+    public void onStop(){glass.pause(true);geminiInputDispatch.cancel();activityStopped=true;activity.getTerminalView().setWorkspaceTerminalVisible(false);geminiLiveUi.syncPermissionVisibility();agentReceiptsUi.syncVisibility();if(transferBorder!=null)transferBorder.active(false);if(agentTerminalBorder!=null)agentTerminalBorder.active(false);if(desktopSessionBar!=null)desktopSessionBar.working(false);codexHandler.removeCallbacks(activityPoll);if(activityLine!=null)activityLine.working(false);WorkspaceUpdates.background(activity);servers.pause();if(agentChatUi!=null)agentChatUi.sync();if(desktopUi!=null)desktopUi.sync();}
+    public void onResume(){glass.pause(false);activityStopped=false;updateDesktopProgramsBorder();activity.getTerminalView().setWorkspaceTerminalVisible(screen==Screen.TERMINAL);updateTransferBorder();codexHandler.removeCallbacks(activityPoll);codexHandler.post(activityPoll);servers.resume();if(agentChatUi!=null)agentChatUi.sync();if(desktopUi!=null)desktopUi.sync();WorkspaceUpdates.automatic(activity,()->{if(!closed)renderHeader();});}
     public void refreshLanguage() {
         terminalInput.setHint(WorkspaceText.tr("Введите команду…"));
         if(composerControls!=null)composerControls.labels();
@@ -278,13 +284,15 @@ public final class WorkspaceController {
         b.setBackground(WorkspaceRipple.background(activity,shape(active ? ACCENT : PANEL, active ? ACCENT : BORDER, 12),12));
         int icon = iconFor(label.split("\n", 2)[0]);
         if (icon != 0) {
-            android.graphics.drawable.Drawable drawable = activity.getDrawable(icon).mutate();
-            drawable.setTint(active ? WorkspaceDialogs.BG : TEXT); drawable.setBounds(0, 0, dp(22), dp(22));
+
             if (label.contains("\n")) {
                 b.setText(label.substring(label.indexOf('\n') + 1));
-                b.setCompoundDrawables(null, drawable, null, null); b.setCompoundDrawablePadding(dp(4));
+                b.setCompoundDrawables(null, WorkspaceIconButton.menuTile(activity,icon,24,16), null, null); b.setCompoundDrawablePadding(dp(4));
             } else {
-                ((WorkspaceIconButton)b).setIcon(drawable,dp(22)); b.setContentDescription(label);
+                WorkspaceIconButton iconButton = (WorkspaceIconButton)b;
+                if (active) iconButton.setIcon(activity.getDrawable(icon).mutate(), dp(20));
+                else iconButton.setGlyph(icon,20);
+                b.setContentDescription(label);
                 b.setMinWidth(dp(48));
             }
         }
@@ -322,9 +330,14 @@ public final class WorkspaceController {
         if (action != null) { TextView a = button(action, false, click); a.setTextColor(ACCENT); r.addView(a); }
         parent.addView(r);
     }
+    private View glassBackdrop() {
+        if (screen!=Screen.TERMINAL || (desktopUi!=null && desktopUi.showing())) return null;
+        return agentChatUi==null?activity.getTerminalView():agentChatUi.glassBackdrop();
+    }
     private void show(Screen target, boolean animate) {
         closeLibraryWindow();
         for(WorkspaceFileBrowser browser:new ArrayList<>(fileBrowsers))if(!browser.leavePageForNavigation())return;
+        glass.navigate(screen==Screen.TERMINAL,target==Screen.TERMINAL);
         if(target!=Screen.TERMINAL)activity.getTerminalView().setWorkspaceTerminalVisible(false);
         if(screen!=target)onTerminalViewportChanged();
         if (screen == Screen.TERMINAL && target != Screen.TERMINAL && (desktopUi==null||!desktopUi.showing()) && (agentChatUi==null||!agentChatUi.showing())) {
@@ -345,6 +358,15 @@ public final class WorkspaceController {
         activity.getTerminalToolbarViewPager().setVisibility(terminal ? toolbarVisibility : View.GONE);
         activity.findViewById(R.id.workspace_tab_scroll).setVisibility(View.GONE);
         content.setVisibility(terminal ? View.GONE : View.VISIBLE);
+        View page = (View) content.getParent();
+        if (screen == Screen.SETTINGS) {
+            content.setBackground(null);
+            WorkspaceGlass.surface(page, WorkspaceGlass.Kind.FLUTED, 0);
+        } else {
+            if (WorkspaceGlass.hasSurface(page)) WorkspaceGlass.surface(page, null, 0);
+            if (content.getBackground() == null) content.setBackground(pageBackground);
+            WorkspaceGlass.surface(content, terminal ? null : WorkspaceGlass.menuKind(activity), 0);
+        }
         inputRow.setVisibility(terminal ? View.VISIBLE : View.GONE);
         terminalInput.setHint(WorkspaceText.tr("Введите команду…"));
         renderHeader(); renderNavigation(); renderTabs(); renderContent(); renderCodexStatus();
@@ -354,9 +376,9 @@ public final class WorkspaceController {
         if (terminal) activity.getTerminalView().requestFocus();
         if(agentChatUi!=null)agentChatUi.sync();if(desktopUi!=null)desktopUi.sync();
         if(terminal&&agentChatUi!=null&&agentChatUi.showing())leaveAgentInputIdle();
-        if(terminal&&desktopUi!=null){TerminalSession selected=activity.getCurrentSession();WorkspaceStore.Session p=selected==null?null:store.findByHandle(selected.mHandle);if(p!=null&&!isAgent(p))desktopUi.observeExisting(p);}
+        if(terminal&&desktopUi!=null){TerminalSession selected=activity.getCurrentSession();WorkspaceStore.Session p=selected==null?null:profileFor(selected);if(p!=null&&!isAgent(p))desktopUi.observeExisting(p);}
     }
-    private void applyHeaderSurface(){if(header==null)return;boolean desktop=screen==Screen.TERMINAL&&desktopUi!=null&&desktopUi.showing();header.setBackgroundColor(desktop?android.graphics.Color.BLACK:screen==Screen.TERMINAL?android.graphics.Color.TRANSPARENT:WorkspaceDialogs.BG);if(screen==Screen.TERMINAL&&!desktop)activity.findViewById(R.id.workspace_terminal_tools).setBackground(null);}
+    private void applyHeaderSurface(){if(header==null)return;boolean desktop=screen==Screen.TERMINAL&&desktopUi!=null&&desktopUi.showing();header.setBackgroundColor(desktop?android.graphics.Color.BLACK:(screen==Screen.TERMINAL||screen==Screen.SETTINGS)?android.graphics.Color.TRANSPARENT:WorkspaceDialogs.BG);if(screen==Screen.TERMINAL&&!desktop)activity.findViewById(R.id.workspace_terminal_tools).setBackground(null);}
     private void updateTerminalHeaderInset(int pixels){if(agentChatUi!=null&&agentChatUi.terminalVisible())return;boolean plain=screen==Screen.TERMINAL&&(desktopUi==null||!desktopUi.showing())&&(agentChatUi==null||!agentChatUi.handlesComposer());activity.getTerminalView().setHeaderTopInset(plain?pixels:0);}
     private void composerViewport(int pixels){
         boolean agent=agentChatUi!=null&&agentChatUi.keepsChatPresentation();
@@ -383,7 +405,7 @@ public final class WorkspaceController {
         desktopInputButton=null;desktopKeysButton=null;
         if(agentTerminalBorder!=null)agentTerminalBorder.active(false);agentTerminalBorder=null;
         if(navigation.getParent()!=null)((ViewGroup)navigation.getParent()).removeView(navigation);
-        TerminalSession current=activity.getCurrentSession();WorkspaceStore.Session profile=current==null?null:store.findByHandle(current.mHandle);
+        TerminalSession current=activity.getCurrentSession();WorkspaceStore.Session profile=current==null?null:profileFor(current);
         boolean terminalScreen=screen==Screen.TERMINAL;
         boolean desktop=terminalScreen&&desktopUi!=null&&desktopUi.showing();
         boolean floatingChat=terminalScreen&&isAgent(profile)&&agentChatUi!=null&&agentChatUi.handlesComposer();
@@ -391,12 +413,22 @@ public final class WorkspaceController {
         activity.getWindow().getDecorView().setSystemUiVisibility(activity.getWindow().getDecorView().getSystemUiVisibility()&~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         header.removeAllViews();header.setPadding(dp(terminalScreen?10:14),dp(14),dp(terminalScreen?10:14),dp(13));
         LinearLayout top=row();top.setBaselineAligned(false);
-        WorkspaceIconButton menu=WorkspaceDialogs.headerButton(activity,R.drawable.workspace_menu,tr("Открыть меню","Open menu"),this::showSidebar);menu.setTag("workspace-menu");top.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        if(!terminalScreen){TextView title=text(screen==Screen.COMMANDS?(librarySection==2?tr("Заметки","Notes"):librarySection==1?"Aliases":tr("Команды","Commands")):screen==Screen.SETTINGS?tr("Общие настройки","General settings"):screen==Screen.SERVERS?tr("Серверы","Servers"):tr("История поля ввода","Input history"),16,TEXT);title.setPadding(dp(10),0,0,0);top.addView(title,new LinearLayout.LayoutParams(0,-2,1));}else{
+        WorkspaceIconButton menu=WorkspaceDialogs.headerButton(activity,R.drawable.workspace_menu,tr("Открыть меню","Open menu"),this::showSidebar);menu.setTag("workspace-menu");if(!terminalScreen)menu.setTile(R.drawable.workspace_menu,32);if(!terminalScreen)menu.setBackground(WorkspaceRipple.background(activity,null,12));top.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        if (screen == Screen.SETTINGS) {
+            LinearLayout labels = column();
+            LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(0, -2, 1);
+            labelParams.setMarginStart(dp(10));
+            TextView title = WorkspaceSettingsPage.text(activity, tr("Общие настройки","General settings"), 26, TEXT);
+            title.setTypeface(null, Typeface.BOLD);
+            labels.addView(title);
+            labels.addView(WorkspaceSettingsPage.text(activity,
+                tr("Оформление, агенты, окружения и данные","Appearance, agents, environments and data"), 12.8f, MUTED));
+            top.addView(labels, labelParams);
+        } else if(!terminalScreen){TextView title=text(screen==Screen.COMMANDS?(librarySection==2?tr("Заметки","Notes"):librarySection==1?"Aliases":tr("Команды","Commands")):screen==Screen.SERVERS?tr("Серверы","Servers"):tr("История поля ввода","Input history"),16,TEXT);title.setPadding(dp(10),0,0,0);top.addView(title,new LinearLayout.LayoutParams(0,-2,1));}else{
             top.addView(new View(activity),new LinearLayout.LayoutParams(0,1,1));
             if(desktop){desktopInputButton=WorkspaceDialogs.headerButton(activity,R.drawable.workspace_interactive_input,tr("Интерактивный ввод","Interactive input"),()->desktopUi.keyboard());desktopInputButton.setTag("workspace-header-input");desktopKeysButton=WorkspaceDialogs.headerButton(activity,R.drawable.workspace_extra_keys,tr("Дополнительные клавиши","Extra keys"),()->desktopUi.extraKeys());desktopKeysButton.setTag("workspace-header-keys");WorkspaceDialogs.headerState(desktopInputButton,desktopUi.keyboardEnabled());WorkspaceDialogs.headerState(desktopKeysButton,desktopUi.extraKeysVisible());top.addView(desktopInputButton,new LinearLayout.LayoutParams(dp(48),dp(48)));LinearLayout.LayoutParams keys=new LinearLayout.LayoutParams(dp(48),dp(48));keys.leftMargin=dp(6);top.addView(desktopKeysButton,keys);top.addView(new View(activity),new LinearLayout.LayoutParams(0,1,1));}
             if(profile!=null){boolean agent=isAgent(profile);if(!desktop&&(current.isRunning()||agent)){WorkspaceIconButton restart=WorkspaceDialogs.headerButton(activity,R.drawable.workspace_server_refresh,agent?tr("Перезапустить чат","Restart chat"):tr("Перезапустить сессию","Restart session"),()->{});restart.setTag("workspace-header-restart");restart.setOnClickListener(v->restartSession(profile,v));LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(dp(48),dp(48));rp.rightMargin=dp(6);top.addView(restart,rp);}
-                String label=agent?tr("Терминал","Terminal"):desktop?tr("Вернуться в терминал","Return to terminal"):desktopUi!=null&&desktopUi.running(profile)?tr("Вернуться на рабочий стол","Return to desktop"):tr("Перейти в рабочий стол X11","Switch to X11 desktop");WorkspaceIconButton toggle=WorkspaceDialogs.headerButton(activity,agent||desktop?R.drawable.workspace_terminal:R.drawable.workspace_desktop,label,()->{if(agent){if(agentChatUi!=null)agentChatUi.terminal();}else if(desktopUi!=null)desktopUi.toggle();});toggle.setTag("workspace-header-terminal");top.addView(toggle,new LinearLayout.LayoutParams(dp(48),dp(48)));
+                String label=agent?tr("Терминал","Terminal"):desktop?tr("Вернуться в терминал","Return to terminal"):desktopUi!=null&&desktopUi.running(profile)?tr("Вернуться на рабочий стол","Return to desktop"):tr("Перейти в рабочий стол X11","Switch to X11 desktop");WorkspaceIconButton toggle=WorkspaceDialogs.headerButton(activity,agent||desktop?R.drawable.workspace_terminal:R.drawable.workspace_desktop,label,()->{if(agent){if(agentChatUi!=null)agentChatUi.terminal();}else if(desktopUi!=null)desktopUi.toggle();});toggle.setTag("workspace-header-terminal");if(floatingChat){toggle.setIcon(activity.getDrawable(R.drawable.sidebar_phosphor_terminal_window),dp(21));toggle.setTextColor(0xff9be3bc);}top.addView(toggle,new LinearLayout.LayoutParams(dp(48),dp(48)));
                 if(agent){agentTerminalBorder=new WorkspaceTransferBorder(activity.getResources().getDisplayMetrics().density,true);WorkspaceDialogs.headerAttention(toggle,agentTerminalBorder);updateTransferBorder();}
             }
         }
@@ -415,8 +447,7 @@ public final class WorkspaceController {
                 search.setContentDescription(tr("Поиск в библиотеке","Search library")); search.setTextSize(13);
                 search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
                     | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-                android.graphics.drawable.Drawable icon = activity.getDrawable(R.drawable.workspace_search).mutate();
-                icon.setTint(MUTED); icon.setBounds(0, 0, dp(18), dp(18));
+                android.graphics.drawable.Drawable icon = WorkspaceIconButton.menuTile(activity,R.drawable.workspace_search,24,16);
                 search.setCompoundDrawables(icon, null, null, null); search.setCompoundDrawablePadding(dp(6));
                 LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(0, -2, 1);
                 search.setMinHeight(dp(48)); tools.addView(search, searchParams);
@@ -451,6 +482,7 @@ public final class WorkspaceController {
         return path.equals(home) || path.startsWith(home + "/") ? "~" + path.substring(home.length()) : path;
     }
     private static boolean isAgent(WorkspaceStore.Session p){return p!=null&&(p.environment.equals("codex")||p.claudeAgent||p.geminiAgent||!p.aiAgent.isEmpty());}
+    static boolean liveAgentChangeBlocked(WorkspaceStore.Session profile,TerminalSession terminal,String nextAgent){return profile!=null&&terminal!=null&&terminal.isRunning()&&terminal.hasWorkspaceRunBinding()&&!AgentPreparation.agent(profile).equals(nextAgent);}
     private void selectedAction(WorkspaceStore.Session owner,Runnable action){
         if(!store.sessions.contains(owner)){activity.showToast(tr("Сессия недоступна","Session unavailable"),true);return;}
         TerminalSession terminal=liveFor(owner);
@@ -473,25 +505,25 @@ public final class WorkspaceController {
     private WorkspaceSidebar createSidebar(){
         WorkspaceSidebar menu=new WorkspaceSidebar(activity);sidebar=menu;
         for(boolean agent:new boolean[]{false,true}){
-            menu.section(agent?"agents":"terminals",agent?tr("Чаты агентов","Agent chats"):tr("Терминальные сессии","Terminal sessions"),agent?R.drawable.workspace_ai_agent:R.drawable.workspace_terminal);
+            menu.section(agent?"agents":"terminals",agent?tr("Чаты агентов","Agent chats"):tr("Терминальные сессии","Terminal sessions"),agent?R.drawable.sidebar_phosphor_robot:R.drawable.sidebar_phosphor_terminal_window);
             List<WorkspaceStore.Session> profiles=new ArrayList<>(sortedSessions());profiles.sort((a,b)->Boolean.compare(WorkspaceStore.isBase(b),WorkspaceStore.isBase(a)));
             for(WorkspaceStore.Session p:profiles){
-                if(isAgent(p)!=agent||(!WorkspaceStore.isBase(p)&&!p.saved&&liveFor(p)==null))continue;
+                if(isAgent(p)!=agent||(!WorkspaceStore.isBase(p)&&!p.saved&&liveFor(p)==null&&(activity.getTermuxService()!=null||p.handle.isEmpty())))continue;
                 TerminalSession live=liveFor(p);boolean active=screen==Screen.TERMINAL&&(desktopUi==null||!desktopUi.showing())&&live!=null&&live==activity.getCurrentSession();
                 java.util.function.Supplier<String> subtitle=()->(agent?AgentPreparation.agent(p):ProjectFiles.environmentLabel(p))+" · "+compact(p.directory);
-                LinearLayout actions=menu.session(p.id,()->p.name,subtitle,WorkspaceStore.isBase(p),p.saved,active,agent,()->{TerminalSession running=liveFor(p);return running!=null&&running.isRunning();},()->p.saved,()->saveSessionProfile(p),()->unsaveSession(p),()->closeSession(p));
-                sidebarTransition(menu,actions,agent?(live!=null&&live.isRunning()&&!active?tr("Вернуться в этот чат","Return to this chat"):tr("Открыть чат","Open chat")):(active&&desktopUi!=null&&desktopUi.showing()?tr("Вернуться в терминал","Return to terminal"):tr("Открыть терминал","Open terminal")),agent?R.drawable.workspace_chat:R.drawable.workspace_terminal,()->{if(!agent&&desktopUi!=null)desktopUi.terminal(p);launch(p);});
+                LinearLayout actions=menu.session(p.id,()->p.name,subtitle,WorkspaceStore.isBase(p),p.saved,active,agent,()->{TerminalSession running=liveFor(p);return running!=null&&running.isRunning();},()->{TerminalSession terminal=liveFor(p);return activity.getTermuxService()==null || terminal!=null && terminal.isProcessStatusUnknown();},()->p.saved,()->saveSessionProfile(p),()->unsaveSession(p),()->closeSession(p));
+                sidebarTransition(menu,actions,agent?(live!=null&&live.isRunning()&&!active?tr("Вернуться в этот чат","Return to this chat"):tr("Открыть чат","Open chat")):(active&&desktopUi!=null&&desktopUi.showing()?tr("Вернуться в терминал","Return to terminal"):tr("Открыть терминал","Open terminal")),agent?R.drawable.sidebar_phosphor_chat:R.drawable.sidebar_phosphor_terminal_window,()->{if(!agent&&desktopUi!=null)desktopUi.terminal(p);launch(p);});
                 if(agent){
                     LinearLayout project=menu.group(actions,tr("Проект","Project"),"project");
-                    sidebarAction(menu,project,tr("Файлы и изменения проекта","Project files and changes"),R.drawable.workspace_folder,()->showProjectFiles(p,menu));
-                    if(!AgentSessionResourcesUi.menuLabel(p).isEmpty()){WorkspaceStore.Session source=p.copy();sidebarAction(menu,project,AgentSessionResourcesUi.menuLabel(source),R.drawable.workspace_commands,()->agentResourcesOpener.accept(source));}
-                    sidebarAction(menu,project,tr("Навыки агента","Agent skills"),R.drawable.workspace_library,()->AgentSkillsUi.showForSession(activity,p));
+                    sidebarAction(menu,project,tr("Файлы и изменения проекта","Project files and changes"),R.drawable.sidebar_phosphor_folder_open,()->showProjectFiles(p,menu));
+                    if(!AgentSessionResourcesUi.menuLabel(p).isEmpty()){WorkspaceStore.Session source=p.copy();sidebarAction(menu,project,AgentSessionResourcesUi.menuLabel(source),R.drawable.sidebar_phosphor_book_open_text,()->agentResourcesOpener.accept(source));}
+                    sidebarAction(menu,project,tr("Навыки агента","Agent skills"),R.drawable.sidebar_phosphor_sparkle,()->AgentSkillsUi.showForSession(activity,p));
                     LinearLayout management=menu.group(actions,tr("Управление чатом","Chat management"),"chat-management");
-                    sidebarAction(menu,management,tr("Лимиты и контекст","Limits and context"),R.drawable.workspace_library,()->{TerminalSession running=liveFor(p);if(running==null||!running.isRunning())AgentOfflineData.showLimits(activity,p);else selectedAction(p,()->showAgentLimits(p));});
-                    sidebarAction(menu,management,tr("Права и подтверждения","Permissions and approvals"),R.drawable.workspace_shield,()->showAgentPermissions(p));
+                    sidebarAction(menu,management,tr("Лимиты и контекст","Limits and context"),R.drawable.sidebar_phosphor_gauge,()->{TerminalSession running=liveFor(p);if(running==null||!running.isRunning())AgentOfflineData.showLimits(activity,p);else selectedAction(p,()->showAgentLimits(p));});
+                    sidebarAction(menu,management,tr("Права и подтверждения","Permissions and approvals"),R.drawable.sidebar_phosphor_shield_check,()->showAgentPermissions(p));
                     if(AgentCliUpdate.capture(p)!=null){
                         String label=cliUpdate.label();
-                        TextView update=menu.action(management,label,R.drawable.workspace_diag_download,()->{
+                        TextView update=menu.action(management,label,R.drawable.sidebar_phosphor_download_simple,()->{
                             AgentCliUpdate.Target target=AgentCliUpdate.capture(p);
                             if(target!=null&&!closed&&store.sessions.contains(p))
                                 cliUpdate.show(target,()->!closed&&store.sessions.contains(p)&&target.matches(p));
@@ -504,48 +536,50 @@ public final class WorkspaceController {
                             update.setText(title);
                         });
                     }
-                    sidebarAction(menu,management,tr("Настройки сессии","Session settings"),R.drawable.workspace_settings,()->editSession(p));
+                    sidebarAction(menu,management,tr("Настройки сессии","Session settings"),R.drawable.sidebar_phosphor_sliders_horizontal,()->editSession(p));
                 }else{
                     if(desktopUi!=null){
-                        TextView openDesktop=sidebarTransition(menu,actions,tr("Открыть рабочий стол","Open desktop"),R.drawable.workspace_desktop,()->selectedAction(p,()->desktopUi.openExisting()));
+                        TextView openDesktop=sidebarTransition(menu,actions,tr("Открыть рабочий стол","Open desktop"),R.drawable.sidebar_phosphor_desktop,()->selectedAction(p,()->desktopUi.openExisting()));
                         menu.track(()->openDesktop.setVisibility(liveFor(p)!=null&&liveFor(p).isRunning()&&desktopUi.running(p)&&!(liveFor(p)==activity.getCurrentSession()&&desktopUi.showing())?View.VISIBLE:View.GONE));
-                        TextView stop=menu.action(actions,tr("Остановить рабочий стол","Stop desktop"),R.drawable.workspace_desktop,()->desktopUi.stopDesktop(p));
+                        TextView stop=menu.action(actions,tr("Остановить рабочий стол","Stop desktop"),R.drawable.sidebar_phosphor_stop_circle,()->desktopUi.stopDesktop(p));
                         stop.setTag("sidebar-desktop-stop-"+p.id);DesktopStopAction stopAction=new DesktopStopAction(stop);
                         menu.track(()->stopAction.update(desktopUi.stopping(p),desktopUi.usesDesktop(p),desktopUi.owns(p),desktopUi.ownerCount(p)));
                     }
                     LinearLayout environment=menu.group(actions,tr("Окружение","Environment"),"environment");
-                    sidebarAction(menu,environment,tr("Файлы окружения","Environment files"),R.drawable.workspace_folder,()->showFileBrowser(p,p.directory,null));
-                    sidebarAction(menu,environment,tr("Программы","Programs"),R.drawable.workspace_packages,()->selectedAction(p,()->desktopUi.openPrograms()));
-                    sidebarAction(menu,environment,tr("Пакеты окружения","Environment packages"),R.drawable.workspace_packages,()->showPackages(p));
-                    sidebarAction(menu,environment,tr("Документация окружения","Environment documentation"),R.drawable.workspace_library,()->WorkspaceDocumentationUi.environment(activity,ProjectFiles.environment(p)));
+                    sidebarAction(menu,environment,tr("Файлы окружения","Environment files"),R.drawable.sidebar_phosphor_folder_open,()->showFileBrowser(p,p.directory,null));
+                    sidebarAction(menu,environment,tr("Программы","Programs"),R.drawable.sidebar_phosphor_squares_four,()->selectedAction(p,()->desktopUi.openPrograms()));
+                    sidebarAction(menu,environment,tr("Пакеты окружения","Environment packages"),R.drawable.sidebar_phosphor_package,()->showPackages(p));
+                    sidebarAction(menu,environment,tr("Документация окружения","Environment documentation"),R.drawable.sidebar_phosphor_book_open,()->WorkspaceDocumentationUi.environment(activity,ProjectFiles.environment(p)));
                     LinearLayout management=menu.group(actions,tr("Управление сессией","Session management"),"session-management");
-                    if(!WorkspaceStore.isBase(p))sidebarAction(menu,management,tr("Настройки сессии","Session settings"),R.drawable.workspace_settings,()->editSession(p));
-                    sidebarAction(menu,management,tr("Настройки рабочего стола","Desktop settings"),R.drawable.workspace_desktop,()->selectedAction(p,()->desktopUi.menu()));
-                    if(SessionShell.hasCancellableStartup(p))sidebarAction(menu,management,WorkspaceText.tr("Отменить команды запуска"),R.drawable.workspace_cancel_startup,()->confirmCancelStartup(p));
+                    if(!WorkspaceStore.isBase(p))sidebarAction(menu,management,tr("Настройки сессии","Session settings"),R.drawable.sidebar_phosphor_sliders_horizontal,()->editSession(p));
+                    sidebarAction(menu,management,tr("Настройки рабочего стола","Desktop settings"),R.drawable.sidebar_phosphor_gear,()->selectedAction(p,()->desktopUi.menu()));
+                    if(SessionShell.hasCancellableStartup(p))sidebarAction(menu,management,WorkspaceText.tr("Отменить команды запуска"),R.drawable.sidebar_phosphor_x_circle,()->confirmCancelStartup(p));
                 }
             }
-            menu.action(agent?tr("Создать чат","Create chat"):tr("Создать сессию","Create session"),R.drawable.workspace_plus,()->{if(agent)createAgentChat();else editSession(null);});
+            menu.action(agent?tr("Создать чат","Create chat"):tr("Создать сессию","Create session"),R.drawable.sidebar_phosphor_plus_circle,()->{if(agent)createAgentChat();else editSession(null);});
         }
         menu.section("servers",tr("Серверы","Servers"),R.drawable.workspace_server_info);menu.action(tr("Сервер + Agent","Server + Agent"),R.drawable.workspace_terminal,()->show(Screen.SERVERS,true));
         for(java.util.Map.Entry<String,String> entry:servers.sidebarEntries().entrySet())menu.action(entry.getValue(),R.drawable.workspace_terminal,()->{show(Screen.SERVERS,true);servers.openProfile(entry.getKey());});
         menu.action(tr("Создать SSH • сервер","Create SSH • server"),R.drawable.workspace_plus,()->editSession(null,true,"ssh","codex"));
-        menu.section("app",tr("Приложение","Application"),R.drawable.workspace_settings);
-        menu.overlayAction(tr("История поля ввода","Input history"),R.drawable.workspace_commands,()->openLibraryWindow(-1));
-        menu.overlayAction(tr("Команды","Commands"),R.drawable.workspace_commands,()->openLibrary(0));
-        menu.overlayAction("Aliases",R.drawable.workspace_terminal,()->openLibrary(1));
-        menu.overlayAction(tr("Заметки","Notes"),R.drawable.workspace_library,()->openLibrary(2));
-        menu.action("Arch Wiki",R.drawable.workspace_library,()->WorkspaceDocumentationUi.wiki(activity));
-        menu.action(tr("Общие настройки","General settings"),R.drawable.workspace_settings,this::globalSettings);
-        menu.action(tr("Проверить обновление приложения","Check app update"),R.drawable.workspace_packages,()->WorkspaceUpdates.check(activity));
-        menu.action(tr("О приложении","About"),R.drawable.workspace_server_info,()->activity.startActivity(new android.content.Intent(activity,SettingsActivity.class)));
+        menu.section("app",tr("Приложение","Application"),R.drawable.sidebar_phosphor_app_window);
+        menu.overlayAction(tr("История поля ввода","Input history"),R.drawable.sidebar_phosphor_clock_counter_clockwise,()->openLibraryWindow(-1));
+        menu.overlayAction(tr("Команды","Commands"),R.drawable.sidebar_phosphor_terminal_window,()->openLibrary(0));
+        menu.overlayAction("Aliases",R.drawable.sidebar_phosphor_code,()->openLibrary(1));
+        menu.overlayAction(tr("Заметки","Notes"),R.drawable.sidebar_phosphor_note,()->openLibrary(2));
+        menu.action("Arch Wiki",R.drawable.sidebar_phosphor_globe,()->WorkspaceDocumentationUi.wiki(activity));
+        menu.action(tr("Общие настройки","General settings"),R.drawable.sidebar_phosphor_gear,this::globalSettings);
+        menu.action(tr("Проверить обновление приложения","Check app update"),R.drawable.sidebar_phosphor_arrows_clockwise,()->WorkspaceUpdates.check(activity));
+        menu.action(tr("О приложении","About"),R.drawable.sidebar_phosphor_info,()->activity.startActivity(new android.content.Intent(activity,SettingsActivity.class)));
         menu.footer(com.termux.BuildConfig.VERSION_NAME);return menu;
     }
     private AlertDialog libraryWindow;
     private FrameLayout libraryContent;
+    private WorkspaceGlass.Kind libraryGlass;
     private int libraryWindowSection=-2;
     private void openLibrary(int section){openLibraryWindow(section);}
     private void openLibraryWindow(int section){
         closeLibraryWindow();
+        libraryGlass=WorkspaceGlass.menuKind(activity);
         libraryWindowSection=section;if(section>=0){librarySection=section;aliasesSelected=section==1;query=libraryQueries[section];}
         libraryContent=new FrameLayout(activity);libraryContent.setTag("library-sheet-content");
         String title=section<0?tr("История поля ввода","Input history"):section==2?tr("Заметки","Notes"):section==1?"Aliases":tr("Команды","Commands");
@@ -556,7 +590,7 @@ public final class WorkspaceController {
     }
     private void showLibraryEditor(AlertDialog dialog){if(libraryWindow!=null)WorkspaceDialogs.centerLibrary(dialog);dialog.show();WorkspaceDialogs.editorWindow(dialog);}
     private void closeLibraryWindow(){AlertDialog old=libraryWindow;if(old==null)return;libraryClosed(old);old.dismiss();}
-    private void libraryClosed(AlertDialog dialog){if(libraryWindow!=dialog)return;if(libraryWindowSection>=0)libraryQueries[libraryWindowSection]=query;libraryWindow=null;libraryContent=null;libraryWindowSection=-2;commandResults=null;noteResults=null;}
+    private void libraryClosed(AlertDialog dialog){if(libraryWindow!=dialog)return;if(libraryWindowSection>=0)libraryQueries[libraryWindowSection]=query;libraryWindow=null;libraryContent=null;libraryWindowSection=-2;libraryGlass=null;commandResults=null;noteResults=null;}
     private int libraryHeight(){android.graphics.Rect frame=new android.graphics.Rect();activity.getWindow().getDecorView().getWindowVisibleDisplayFrame(frame);int available=frame.height()>0?frame.height():activity.getResources().getDisplayMetrics().heightPixels;return Math.max(dp(160),Math.min(Math.round(activity.getResources().getDisplayMetrics().heightPixels*.7f),available-dp(100)));}
     private void resizeLibraryWindow(){if(libraryWindow==null||libraryContent==null)return;int height=libraryHeight();if(libraryContent.getMinimumHeight()!=height)libraryContent.setMinimumHeight(height);ViewGroup.LayoutParams p=libraryContent.getLayoutParams();if(p!=null&&p.height!=height){p.height=height;libraryContent.setLayoutParams(p);}}
     private void renderLibraryWindow(){
@@ -575,8 +609,17 @@ public final class WorkspaceController {
         return service == null ? Collections.emptyList() : new ArrayList<>(service.getTermuxSessions());
     }
     private TerminalSession liveFor(WorkspaceStore.Session profile) {
-        for (TermuxSession t : live()) if (t.getTerminalSession().mHandle.equals(profile.handle)) return t.getTerminalSession();
+        for (TermuxSession t : live()) {TerminalSession terminal=t.getTerminalSession();if (terminal.mHandle.equals(profile.handle)&&((!profile.agentStopV1&&!profile.codexRunV4&&!terminal.hasWorkspaceRunBinding())||terminal.matchesWorkspaceRun(profile.id,workspaceRunId(profile)))) return terminal;}
         return null;
+    }
+    private static String workspaceRunId(WorkspaceStore.Session p){return p.geminiAgent?p.geminiSocketId:p.claudeAgent?p.claudeSocketId:p.aiAgent.equals("opencode")?p.aiSocketId:p.codexSocketId;}
+    private File providerSocket(WorkspaceStore.Session p){return p.geminiAgent?new File(GeminiCli.directory(activity.getFilesDir()),p.geminiSocketId+".sock"):p.claudeAgent?new File(ClaudeCode.directory(activity.getFilesDir()),p.claudeSocketId+".sock"):p.aiAgent.equals("opencode")?AiAgents.socket(activity.getFilesDir(),p):null;}
+    private WorkspaceStore.Session profileFor(TerminalSession terminal){
+        if(terminal==null)return null;
+        if(!terminal.hasWorkspaceRunBinding()){WorkspaceStore.Session legacy=null;for(WorkspaceStore.Session candidate:store.sessions)if(!candidate.agentStopV1&&!candidate.codexRunV4&&terminal.mHandle.equals(candidate.handle)){if(legacy!=null)return null;legacy=candidate;}return legacy;}
+        WorkspaceStore.Session found=null;
+        for(WorkspaceStore.Session candidate:store.sessions)if(terminal.mHandle.equals(candidate.handle)&&terminal.matchesWorkspaceRun(candidate.id,workspaceRunId(candidate))){if(found!=null)return null;found=candidate;}
+        return found;
     }
     private void leaveAgentInputIdle() {
         // Navigation must not activate either input. Explicit taps and the
@@ -595,7 +638,7 @@ public final class WorkspaceController {
             terminalInputHandle=handle;
             int[] mode=terminalInputModes.get(handle);
             if(mode!=null){interactiveInput=mode[0]!=0;toolbarVisibility=mode[1];activity.getTerminalView().setSoftKeyboardInputEnabled(interactiveInput);if(screen==Screen.TERMINAL&&(desktopUi==null||!desktopUi.showing()))activity.getTerminalToolbarViewPager().setVisibility(toolbarVisibility);}
-            WorkspaceStore.Session selected=handle==null?null:store.findByHandle(handle);
+            WorkspaceStore.Session selected=profileFor(current);
             if(selected!=null&&(selected.environment.equals("codex")||selected.claudeAgent||selected.geminiAgent||!selected.aiAgent.isEmpty()))leaveAgentInputIdle();
             InputDraft draft=terminalDrafts.get(handle);
             terminalInput.clearComposingText();terminalInput.setText(draft==null?"":draft.text);
@@ -610,6 +653,7 @@ public final class WorkspaceController {
         if(terminalInput.hasFocus())((InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE)).restartInput(terminalInput);
     }
     private void renderTabs() {
+        glass.synchronizeBackdrop();
         if(sidebar!=null)sidebar.refreshSessions();
         for(WorkspaceFileBrowser b:new ArrayList<>(fileBrowsers))if(b.projectPanel!=null&&!b.projectPanel.owns())b.close();
         syncTerminalInput();if(agentChatUi!=null)agentChatUi.sync();if(desktopUi!=null)desktopUi.sync(); updateActivityLine(); renderCodexStatus(); tabs.removeAllViews();
@@ -629,12 +673,12 @@ public final class WorkspaceController {
     private TextView sessionStackItem(String label,boolean active,int icon,Runnable click){
         TextView item=new TextView(activity);item.setText(label);item.setTextSize(14);item.setTextColor(active?WorkspaceDialogs.BG:TEXT);item.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);item.setPadding(dp(13),dp(8),dp(13),dp(8));item.setMinHeight(dp(48));item.setMaxLines(3);item.setEllipsize(TextUtils.TruncateAt.END);item.setSelected(active);
         item.setBackground(WorkspaceRipple.background(activity,shape(active?ACCENT:PANEL,active?ACCENT:BORDER,12),12));
-        android.graphics.drawable.Drawable image=activity.getDrawable(icon).mutate();image.setTint(active?WorkspaceDialogs.BG:TEXT);image.setBounds(0,0,dp(22),dp(22));item.setCompoundDrawables(image,null,null,null);item.setCompoundDrawablePadding(dp(8));item.setOnClickListener(v->click.run());
+        Drawable image=WorkspaceIconButton.menuTile(activity,icon,28,18);item.setCompoundDrawables(image,null,null,null);item.setCompoundDrawablePadding(dp(8));item.setOnClickListener(v->click.run());
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(6);item.setLayoutParams(lp);return item;
     }
     private TextView sessionSettingsButton(String title,boolean active,Runnable click){
         TextView settings=button("",false,click);settings.setMinHeight(0);settings.setMinWidth(0);settings.setPadding(dp(8),dp(8),dp(8),dp(8));
-        android.graphics.drawable.Drawable icon=activity.getDrawable(R.drawable.workspace_settings).mutate();icon.setTint(active?WorkspaceDialogs.BG:TEXT);((WorkspaceIconButton)settings).setIcon(icon,dp(20));
+        ((WorkspaceIconButton)settings).setTile(R.drawable.workspace_settings,26);
         settings.setBackground(WorkspaceRipple.background(activity,shape(Color.TRANSPARENT,Color.TRANSPARENT,12),12));settings.setContentDescription(tr("Меню сессии: ","Session menu: ")+title);return settings;
     }
     private android.widget.PopupWindow showSessionStack(View anchor) {
@@ -647,7 +691,7 @@ public final class WorkspaceController {
         create.setContentDescription(WorkspaceText.tr("Создать новую сессию"));create.setTag("session-stack-create");list.addView(create);
         list.addView(heading);
         for(TermuxSession ts:live()) {
-            TerminalSession terminal=ts.getTerminalSession();WorkspaceStore.Session profile=store.findByHandle(terminal.mHandle);
+            TerminalSession terminal=ts.getTerminalSession();WorkspaceStore.Session profile=profileFor(terminal);
             String title=terminal.mSessionName==null?"Bash":terminal.mSessionName;
             String info=profile==null?"":ProjectFiles.environmentLabel(profile)+" · "+compact(profile.directory);
             boolean active=activity.getCurrentSession()==terminal;
@@ -666,14 +710,14 @@ public final class WorkspaceController {
     }
     private void showCurrentPackages() {
 
-        TerminalSession terminal=activity.getCurrentSession();WorkspaceStore.Session profile=terminal==null?null:store.findByHandle(terminal.mHandle);
+        TerminalSession terminal=activity.getCurrentSession();WorkspaceStore.Session profile=terminal==null?null:profileFor(terminal);
         if(profile==null){activity.showToast(WorkspaceText.tr("Сначала откройте сессию"),false);return;}
         showPackages(profile);
     }
     private void showProjectFiles(){showProjectFiles(null);}
     private void showProjectFiles(WorkspaceSidebar origin) {
 
-        TerminalSession terminal=activity.getCurrentSession();WorkspaceStore.Session profile=terminal==null?null:store.findByHandle(terminal.mHandle);
+        TerminalSession terminal=activity.getCurrentSession();WorkspaceStore.Session profile=terminal==null?null:profileFor(terminal);
         if(profile==null){activity.showToast(WorkspaceText.tr("Сначала откройте сессию"),false);return;}
         showProjectFiles(profile,origin);
     }
@@ -713,6 +757,7 @@ public final class WorkspaceController {
             if (screen == Screen.HOME) home(body); else commands(body);
         } else {
             ScrollView scroll = new ScrollView(activity); scroll.setFillViewport(true);
+            if (screen == Screen.SETTINGS) scroll.setVerticalScrollBarEnabled(false);
             scroll.addView(body); content.addView(scroll);
             if(screen==Screen.SETTINGS)settingsPage(body);else sessions(body);
         }
@@ -798,9 +843,12 @@ public final class WorkspaceController {
             .hideSoftInputFromWindow(content.getWindowToken(), 0);
     }
     private LinearLayout previewBody(String value, boolean code) {
+        return previewBody(value, code, false);
+    }
+    private LinearLayout previewBody(String value, boolean code, boolean glass) {
         LinearLayout body = column(); ScrollView pane = new ScrollView(activity); pane.setFillViewport(true);
         pane.setContentDescription(code ? WorkspaceText.tr("Полный текст команды") : WorkspaceText.tr("Полный текст заметки"));
-        pane.setBackground(shape(0xff232426, BORDER, 12)); pane.setClipToOutline(true);
+        pane.setBackground(shape(glass ? 0x66232426 : 0xff232426, BORDER, 12)); pane.setClipToOutline(true);
         TextView full = text(value, 14, TEXT); full.setPadding(dp(14), dp(14), dp(14), dp(14));
         full.setTextIsSelectable(true); if (code) full.setTypeface(Typeface.MONOSPACE);
         pane.addView(full); pane.setOnTouchListener((v, event) -> {
@@ -813,7 +861,8 @@ public final class WorkspaceController {
     }
     private void previewAction(LinearLayout body, String label, int icon, Runnable click) {
         TextView action = WorkspaceDialogs.action(activity, label, icon);
-        action.setOnClickListener(v -> click.run()); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        boolean fromSidebar=libraryGlass==WorkspaceGlass.Kind.FLUTED||WorkspaceGlass.menuKind(activity)==WorkspaceGlass.Kind.FLUTED;
+        action.setOnClickListener(v -> {if(fromSidebar)WorkspaceGlass.fromSidebar(activity,click);else click.run();}); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(10); body.addView(action, params);
     }
     private void previewMetadata(LinearLayout body, String category, boolean favorite) {
@@ -823,7 +872,7 @@ public final class WorkspaceController {
     private void openCommand(WorkspaceStore.Command command) {
         hideDialogKeyboard(); LinearLayout body = previewBody(command.command, true);
         previewMetadata(body, command.category, command.favorite);
-        AlertDialog dialog = WorkspaceDialogs.builder(activity).setTitle(command.name)
+        AlertDialog dialog = WorkspaceDialogs.builder(activity).glass(libraryGlass).setTitle(command.name)
             .setView(formScroll(body)).setPositiveButton(WorkspaceText.tr("Закрыть"), null).create();
         previewAction(body, WorkspaceText.tr("Вставить в терминал"), R.drawable.workspace_commands, () -> { dialog.dismiss(); insertCommand(command); });
         previewAction(body,command.favorite?WorkspaceText.tr("Убрать из избранного"):WorkspaceText.tr("В избранное"),R.drawable.workspace_star,()->{
@@ -937,7 +986,7 @@ public final class WorkspaceController {
         previewAction(body,WorkspaceText.tr("Удалить"),R.drawable.workspace_delete,()->{dialog.dismiss();confirm(tr("Удалить alias «","Delete alias “")+a.name+"»?\n\n"+(a.environment.equals("termux")?tr("Перезапустите вкладку после удаления Alias","Restart the tab after deleting the alias"):tr("Alias будет удалён из окружения. Чтобы он перестал работать в уже открытом терминале, закройте эту сессию и откройте её заново.","The alias will be removed from the environment. To stop using the already loaded alias in an open terminal, close that session and open it again.")),()->changeAlias(a,null,null,null));});dialog.show();
     }
     private void insertAlias(WorkspaceStore.Alias a){
-        TerminalSession current=activity.getCurrentSession();WorkspaceStore.Session profile=current==null?null:store.findByHandle(current.mHandle);
+        TerminalSession current=activity.getCurrentSession();WorkspaceStore.Session profile=current==null?null:profileFor(current);
         String env=profile==null?"termux":!WorkspaceEnvironments.alias(profile).isEmpty()?WorkspaceEnvironments.alias(profile):profile.environment.equals("legacy")?"termux":profile.environment;
         if(profile!=null&&!AgentPreparation.agent(profile).isEmpty()||!a.environment.equals(env)||current==null||!current.isRunning()){
             activity.showToast(tr("Выберите работающую терминальную сессию окружения ","Select a running terminal session in ")+WorkspaceAliases.label(a.environment),true);return;}
@@ -1221,6 +1270,7 @@ public final class WorkspaceController {
 
         if (!store.isWritable()) { activity.showToast(WorkspaceText.tr("Библиотека недоступна для записи"), true); return; }
         WorkspaceStore.Session draft = existing == null ? WorkspaceStore.newProfile() : existing;
+        final String editorRunSocket=draft.codexSocketId, editorRunHandle=draft.handle;
         if(existing!=null&&draft.environment.equals("codex")&&draft.codexEnvironment.equals("termux"))
             activity.showToast(tr("Старый профиль Codex сохраняет Termux, авторизацию и историю. Для Ubuntu создайте новую сессию.","This legacy Codex profile keeps Termux, authentication and history. Create a new session for Ubuntu."),true);
         LinearLayout form = column(); if(draft.restoreReview)form.addView(text(WorkspaceLanguage.code(activity).equals("ru")?"Импортированный пресет: проверьте среду, команды и пути. Отдельное восстановленное окружение доступно своим пресетом запуска. Сохраните настройки перед запуском.":"Imported preset: review environment, commands and paths. A separate restored environment has its own launch preset. Save settings before launching.",14,MUTED)); EditText name = labeled(form, WorkspaceText.tr("Название сессии"), existing == null ? "" : draft.name, false);
@@ -1231,7 +1281,7 @@ public final class WorkspaceController {
         String[] chosenAgent={existing==null?initialAgent:draft.geminiAgent?"gemini":draft.claudeAgent?"claude":draft.aiAgent.equals("opencode")?"opencode":"codex"};
         TextView chooseDirectory=button("▱",false,()->{});
         chooseDirectory.setContentDescription(WorkspaceText.tr("Выбрать рабочий каталог"));
-        form.removeView(directory);LinearLayout directoryRow=new LinearLayout(activity);directoryRow.setGravity(Gravity.CENTER_VERTICAL);directoryRow.addView(directory,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams folderParams=new LinearLayout.LayoutParams(dp(44),dp(44));folderParams.setMarginStart(dp(8));chooseDirectory.setText("");android.graphics.drawable.Drawable folderIcon=activity.getDrawable(R.drawable.workspace_folder).mutate();folderIcon.setTint(WorkspaceDialogs.TEXT);folderIcon.setBounds(0,0,dp(22),dp(22));chooseDirectory.setCompoundDrawables(folderIcon,null,null,null);chooseDirectory.setPadding(dp(11),dp(11),dp(11),dp(11));chooseDirectory.setBackground(WorkspaceRipple.background(activity,null,22));directoryRow.addView(chooseDirectory,folderParams);form.addView(directoryRow);
+        form.removeView(directory);LinearLayout directoryRow=new LinearLayout(activity);directoryRow.setGravity(Gravity.CENTER_VERTICAL);directoryRow.addView(directory,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams folderParams=new LinearLayout.LayoutParams(dp(44),dp(44));folderParams.setMarginStart(dp(8));chooseDirectory.setText("");((WorkspaceIconButton)chooseDirectory).setTile(R.drawable.workspace_folder,28);chooseDirectory.setPadding(dp(11),dp(11),dp(11),dp(11));chooseDirectory.setBackground(WorkspaceRipple.background(activity,null,22));directoryRow.addView(chooseDirectory,folderParams);form.addView(directoryRow);
 
         boolean[] editorOpen={true};
         String[] environments = {"local", "ssh", "codex"};
@@ -1334,14 +1384,14 @@ public final class WorkspaceController {
             geminiChatButton.setText(WorkspaceText.tr("Чат: ")+(geminiChat[0].equals("new")?WorkspaceText.tr("Новый чат"):geminiChat[0].equals("choose")?WorkspaceText.tr("Выбрать чат"):(geminiTitle[0].isEmpty()?geminiThread[0]:geminiTitle[0])));
         };updateGemini.run();
         geminiAuthButton.setOnClickListener(v->GeminiAuthUi.choose(activity,geminiAuth[0],value->{geminiAuth[0]=value;updateGemini.run();}));
-        geminiModelButton.setOnClickListener(v->WorkspaceDialogs.builder(activity).setTitle(WorkspaceText.tr("Модель Gemini CLI"))
+        geminiModelButton.setOnClickListener(v->WorkspaceDialogs.builder(activity).glass(WorkspaceGlass.Kind.LIQUID).setTitle(WorkspaceText.tr("Модель Gemini CLI"))
             .setSingleChoiceItems(new String[]{WorkspaceText.tr("По умолчанию"),"Auto","Flash","Pro"},java.util.Arrays.asList("","auto","flash","pro").indexOf(geminiModel[0]),(d,w)->{geminiModel[0]=new String[]{"","auto","flash","pro"}[w];updateGemini.run();d.dismiss();}).setNegativeButton(WorkspaceText.tr("Отмена"),null).show());
         geminiModeButton.setOnClickListener(v->WorkspaceDialogs.builder(activity).setTitle(WorkspaceText.tr("Доступ Gemini CLI"))
             .setSingleChoiceItems(new String[]{geminiModeNames[0]+"\n"+geminiModeDescriptions[0],geminiModeNames[1]+"\n"+geminiModeDescriptions[1],geminiModeNames[2]+"\n"+geminiModeDescriptions[2]},java.util.Arrays.asList(geminiModes).indexOf(geminiMode[0]),(d,w)->{geminiMode[0]=geminiModes[w];updateGemini.run();d.dismiss();}).setNegativeButton(WorkspaceText.tr("Отмена"),null).show());
         geminiChatButton.setOnClickListener(v->WorkspaceDialogs.builder(activity).setTitle(WorkspaceText.tr("Чат Gemini CLI"))
             .setItems(new String[]{WorkspaceText.tr("Новый чат"),WorkspaceText.tr("Выбрать чат"),WorkspaceText.tr("Ввести ID чата")},(d,w)->{
                 if(w==0){geminiChat[0]="new";geminiThread[0]=java.util.UUID.randomUUID().toString();geminiTitle[0]="";updateGemini.run();return;}
-                if(w==1){String env=codexEnvironment[0],cwd=directoryInput(directory);chooseNativeChat("gemini",env,cwd,"",(id,title)->{if(!editorOpen[0]||!env.equals(codexEnvironment[0])||!cwd.equals(directoryInput(directory)))return;geminiThread[0]=id;geminiTitle[0]=title;geminiChat[0]="id";updateGemini.run();});return;}
+                if(w==1){String env=codexEnvironment[0],cwd=directoryInput(directory);chooseNativeChat("gemini",env,cwd,geminiAuth[0],(id,title)->{if(!editorOpen[0]||!env.equals(codexEnvironment[0])||!cwd.equals(directoryInput(directory)))return;geminiThread[0]=id;geminiTitle[0]=title;geminiChat[0]="id";updateGemini.run();});return;}
                 EditText id=field(WorkspaceText.tr("ID чата Gemini CLI"),geminiChat[0].equals("id")?geminiThread[0]:"",false);
                 AlertDialog picker=WorkspaceDialogs.builder(activity).setTitle(WorkspaceText.tr("ID чата Gemini CLI")).setView(id).setPositiveButton(WorkspaceText.tr("Выбрать"),null).setNegativeButton(WorkspaceText.tr("Отмена"),null).create();
                 picker.setOnShowListener(x->picker.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(y->{String value=id.getText().toString().trim();if(!GeminiCli.validThread(value)){id.setError(WorkspaceText.tr("Некорректный ID"));return;}geminiThread[0]=value;geminiTitle[0]="";geminiChat[0]="id";updateGemini.run();picker.dismiss();}));picker.show();
@@ -1363,7 +1413,7 @@ public final class WorkspaceController {
             claudeAccessDetails.setText(claudeModeDescriptions[java.util.Arrays.asList(claudeModes).indexOf(claudeMode[0])]);
             claudeChatButton.setText(WorkspaceText.tr("Чат: ")+(claudeChat[0].equals("new")?WorkspaceText.tr("Новый чат"):claudeChat[0].equals("choose")?WorkspaceText.tr("Выбрать чат"):(claudeTitle[0].isEmpty()?claudeThread[0]:claudeTitle[0])));
         };updateClaude.run();
-        claudeModelButton.setOnClickListener(v->WorkspaceDialogs.builder(activity).setTitle(WorkspaceText.tr("Модель Claude Code"))
+        claudeModelButton.setOnClickListener(v->WorkspaceDialogs.builder(activity).glass(WorkspaceGlass.Kind.LIQUID).setTitle(WorkspaceText.tr("Модель Claude Code"))
             .setSingleChoiceItems(new String[]{WorkspaceText.tr("По умолчанию"),"Sonnet","Opus","Haiku"},java.util.Arrays.asList("","sonnet","opus","haiku").indexOf(claudeModel[0]),(d,w)->{claudeModel[0]=new String[]{"","sonnet","opus","haiku"}[w];updateClaude.run();d.dismiss();}).setNegativeButton(WorkspaceText.tr("Отмена"),null).show());
         claudeModeButton.setOnClickListener(v->WorkspaceDialogs.builder(activity).setTitle(WorkspaceText.tr("Доступ Claude Code"))
             .setSingleChoiceItems(java.util.stream.IntStream.range(0,claudeModes.length).mapToObj(i->claudeModeNames[i]+"\n"+claudeModeDescriptions[i]).toArray(String[]::new),java.util.Arrays.asList(claudeModes).indexOf(claudeMode[0]),(d,w)->{if(ClaudePermissions.ordinary(claudeMode[0]))claudePrevious[0]=claudeMode[0];claudeMode[0]=claudeModes[w];if(ClaudePermissions.ordinary(claudeMode[0]))claudePrevious[0]=claudeMode[0];updateClaude.run();d.dismiss();}).setNegativeButton(WorkspaceText.tr("Отмена"),null).show());
@@ -1377,6 +1427,7 @@ public final class WorkspaceController {
             }).setNegativeButton(WorkspaceText.tr("Отмена"),null).show());
         LinearLayout openCodeFields=column();agentFields.addView(openCodeFields);
         CheckBox aiProjectScope=new CheckBox(activity);aiProjectScope.setText(tr("Ограничивать внешние пути · OpenCode","Restrict external paths · OpenCode"));aiProjectScope.setTextColor(TEXT);aiProjectScope.setChecked(draft.aiProjectOnly);aiProjectScope.setContentDescription("OpenCode project scope");
+        final String initialAiChat=draft.aiChat, initialAiThread=draft.aiThread, initialAiConnection=draft.aiConnection;
         String[] aiConnection={draft.aiConnection},aiModel={draft.aiModel},aiVariant={draft.aiVariant},aiMode={draft.aiMode},aiAccess={draft.aiAccess},aiChat={draft.aiChat},aiThread={draft.aiThread};
         TextView connectionButton=button("",false,()->{});openCodeFields.addView(connectionButton);
         TextView modelButton=button("",false,()->{});openCodeFields.addView(modelButton);
@@ -1388,7 +1439,7 @@ public final class WorkspaceController {
         TextView aiScopeHint=text("",12,MUTED);aiScopeHint.setTag("opencode-scope-hint");openCodeFields.addView(aiScopeHint);
         Runnable scopeHint=()->aiScopeHint.setText(aiProjectScope.isChecked()?tr("Внешние пути и shell-инструменты ограничены правилами OpenCode. Подтверждения зависят от выбранных прав. Это не системная песочница.","OpenCode rules restrict external paths and shell tools. Confirmations depend on selected permissions. This is not an OS sandbox."):tr("Рабочая папка не является границей доступа. Доступ и подтверждения определяются выбранными правами OpenCode.","The working folder is not an access boundary. Access and confirmations follow the selected OpenCode permissions."));
         aiProjectScope.setOnCheckedChangeListener((v,on)->scopeHint.run());scopeHint.run();
-        TextView chatButton=button("",false,()->{});openCodeFields.addView(chatButton);
+        TextView chatButton=button("",false,()->{});chatButton.setTag("opencode-chat-choice");openCodeFields.addView(chatButton);
         String[] aiTitle={""};
         Runnable updateOpenCode=()->{connectionButton.setText(WorkspaceText.tr("Подключение: ")+AiAgentsUi.title(activity,aiConnection[0]));modelButton.setText(WorkspaceText.tr("Модель: ")+(aiModel[0].isEmpty()?WorkspaceText.tr("По умолчанию"):aiModel[0]));modeButton.setText(WorkspaceText.tr("Режим: ")+ (aiMode[0].equals("build")?"Build":"Plan"));modeDescription.setText(AiAgentsUi.modeDescription(aiMode[0]));aiAccessButton.setText(tr("Права: ","Permissions: ")+AiAgentsUi.accessLabel(aiAccess[0]));aiAccessDescription.setText(AiAgentsUi.accessDescription(aiAccess[0]));chatButton.setText(WorkspaceText.tr("Чат: ")+(aiChat[0].equals("new")?WorkspaceText.tr("Новый чат"):(aiTitle[0].isEmpty()?aiThread[0]:aiTitle[0])));};updateOpenCode.run();
         connectionButton.setOnClickListener(v->AiAgentsUi.chooseConnection(activity,aiConnection[0],(id,title)->{aiConnection[0]=id;aiModel[0]="";aiVariant[0]="";aiChat[0]="new";aiThread[0]="ses"+java.util.UUID.randomUUID().toString().replace("-","");updateOpenCode.run();}));
@@ -1402,7 +1453,7 @@ public final class WorkspaceController {
         String[] codexSourceDirectory={draft.codexSourceDirectory};
         String[] codexConfirmedDirectory={existing!=null&&!draft.codexSourceDirectory.isEmpty()?draft.directory:""};
         TextView codexAccessButton = button("", false, () -> {}); codexFields.addView(codexAccessButton);
-        TextView codexChatButton = button("", false, () -> {}); codexFields.addView(codexChatButton);
+        TextView codexChatButton = button("", false, () -> {}); codexChatButton.setTag("codex-chat-choice"); codexFields.addView(codexChatButton);
         codexAccessButton.setContentDescription(WorkspaceText.tr("Доступ Codex")); codexChatButton.setContentDescription(WorkspaceText.tr("Чат Codex"));
         String[] accessModes = {"full", "project", "read"};
         String[] accessNames = {WorkspaceText.tr("Полный доступ · без подтверждений"), WorkspaceText.tr("В пределах проекта · с подтверждениями"), WorkspaceText.tr("Только чтение · с подтверждениями")};
@@ -1568,7 +1619,7 @@ public final class WorkspaceController {
             LinearLayout agentOptions=AgentLaunchForm.slot(form,tr("Параметры агента","Agent settings"),"agent-create-options");AgentLaunchForm.move(agentOptions,agentFields);
             if(agentButton.getParent() instanceof ViewGroup)((ViewGroup)agentButton.getParent()).removeView(agentButton);
             AgentLaunchForm.move(form,connectionFields);
-            TextView codexDefault=button(tr("По профилю CLI","CLI profile default"),false,()->WorkspaceDialogs.builder(activity).setTitle(tr("Модель Codex","Codex model")).setMessage(tr("При запуске используется модель профиля CLI. Доступные модели можно выбрать после подключения чата. Эта форма не меняет настройки CLI.","Startup uses the CLI profile model. Available models can be selected after connecting the chat. This form does not change CLI settings.")).setPositiveButton(tr("Понятно","OK"),null).show());
+            TextView codexDefault=button(tr("По профилю CLI","CLI profile default"),false,()->WorkspaceDialogs.builder(activity).glass(WorkspaceGlass.Kind.LIQUID).setTitle(tr("Модель Codex","Codex model")).setMessage(tr("При запуске используется модель профиля CLI. Доступные модели можно выбрать после подключения чата. Эта форма не меняет настройки CLI.","Startup uses the CLI profile model. Available models can be selected after connecting the chat. This form does not change CLI settings.")).setPositiveButton(tr("Понятно","OK"),null).show());
             TextView antigravityModel=text(tr("По умолчанию в CLI","CLI default"),13,TEXT);
             TextView antigravityChat=text(tr("Новый чат","New chat"),13,TEXT);
             TextView antigravityRights=text(tr("По настройкам Antigravity CLI","Antigravity CLI settings"),13,TEXT);
@@ -1618,12 +1669,35 @@ public final class WorkspaceController {
                 activity.showToast(WorkspaceText.tr("Сначала закройте сессию, чтобы сменить агента, подключение или уровень доступа."),true);return;
             }
             boolean selectedClaude=chosenEnvironment[0].equals("codex")&&chosenAgent[0].equals("claude");
+            if(liveAgentChangeBlocked(existing,existing==null?null:liveFor(existing),chosenEnvironment[0].equals("codex")?chosenAgent[0]:"")){
+                activity.showToast(tr("Сначала закройте чат, чтобы сменить агента.","Close the chat before changing its agent."),true);return;
+            }
             if(existing!=null&&liveFor(existing)!=null&&liveFor(existing).isRunning()&&(existing.claudeAgent||selectedClaude)
                 &&(existing.claudeAgent!=selectedClaude||!existing.claudeModel.equals(claudeModel[0])||!existing.claudeMode.equals(claudeMode[0])||!existing.claudeChat.equals(claudeChat[0])||!existing.claudeThread.equals(claudeThread[0]))) {
                 activity.showToast(WorkspaceText.tr("Сначала закройте сессию, чтобы сменить агента, подключение или уровень доступа."),true);return;
             }
             if(existing!=null&&liveFor(existing)!=null&&liveFor(existing).isRunning()&&!existing.codexEnvironment.equals(codexEnvironment[0])){activity.showToast(tr("Сначала закройте сессию, чтобы сменить Ubuntu","Close the session before changing Ubuntu"),true);return;}
             if(existing!=null&&liveFor(existing)!=null&&liveFor(existing).isRunning()&&(!existing.aiAgent.isEmpty()||chosenAgent[0].equals("opencode"))&&(!existing.aiAgent.equals(chosenEnvironment[0].equals("codex")&&chosenAgent[0].equals("opencode")?"opencode":"")||!existing.aiConnection.equals(aiConnection[0])||!existing.aiAccess.equals(aiAccess[0])||!existing.environment.equals(chosenAgent[0].equals("opencode")&&chosenEnvironment[0].equals("codex")?"ubuntu":chosenEnvironment[0]))){activity.showToast(WorkspaceText.tr("Сначала закройте сессию, чтобы сменить агента, подключение или уровень доступа."),true);return;}
+            boolean aiChatEdited=!initialAiChat.equals(aiChat[0])||!initialAiThread.equals(aiThread[0])||!initialAiConnection.equals(aiConnection[0]);
+            if(existing!=null){
+                TerminalSession current=liveFor(existing);
+                boolean reserved=current!=null && current.isRunning();
+                boolean identityChanged=codexChatEdited[0]||aiChatEdited||!existing.codexEnvironment.equals(codexEnvironment[0])
+                    ||!AgentPreparation.agent(existing).equals(chosenEnvironment[0].equals("codex")?chosenAgent[0]:"");
+                if(reserved&&identityChanged&&(existing.environment.equals("codex")||existing.aiAgent.equals("opencode"))){
+                    activity.showToast(tr("Сначала закройте чат, чтобы сменить разговор или окружение.","Close the chat before changing its conversation or environment."),true);return;
+                }
+                // Native events can discover the actual thread while the form is open.
+                if(!codexChatEdited[0]){
+                    codexChat[0]=existing.codexChat;codexThread[0]=existing.codexThread;codexThreadName[0]=existing.codexThreadName;codexSourceDirectory[0]=existing.codexSourceDirectory;
+                    if(existing.environment.equals("codex")&&existing.codexChat.equals("id")&&CodexSessionShell.validThread(existing.codexThread)
+                        &&editorRunSocket.equals(existing.codexSocketId)&&editorRunHandle.equals(existing.handle)
+                        &&selectedDirectory.equals(existing.directory)&&codexEnvironment[0].equals(existing.codexEnvironment)
+                        &&!existing.codexSourceDirectory.isEmpty()&&CodexProjects.matches(existing.codexEnvironment,existing.directory,existing.codexSourceDirectory))
+                        codexConfirmedDirectory[0]=selectedDirectory;
+                }
+                if(!aiChatEdited){aiChat[0]=existing.aiChat;aiThread[0]=existing.aiThread;}
+            }
             if(chosenEnvironment[0].equals("codex")&&chosenAgent[0].equals("codex")&&codexChat[0].equals("id")&&!codexConfirmedDirectory[0].equals(selectedDirectory)) {
                 String env=codexEnvironment[0],cwd=selectedDirectory,thread=codexThread[0];
                 verifyCodexChat(env,cwd,thread,(title,source)->{if(!dialog.isShowing()||!env.equals(codexEnvironment[0])||!cwd.equals(directoryInput(directory))||!thread.equals(codexThread[0]))return;codexSourceDirectory[0]=source;codexConfirmedDirectory[0]=cwd;codexThreadName[0]=title;dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();});return;
@@ -1686,7 +1760,7 @@ public final class WorkspaceController {
             draft.claudeAgent=selectedClaude;draft.claudeModel=claudeModel[0];draft.claudeMode=claudeMode[0];draft.claudeOrdinaryMode=ClaudePermissions.ordinary(claudeMode[0])?claudeMode[0]:claudePrevious[0];draft.claudeChat=claudeChat[0];draft.claudeThread=claudeThread[0];
             draft.aiAgent=chosenEnvironment[0].equals("codex")&&chosenAgent[0].equals("opencode")?"opencode":"";
             if(draft.aiAgent.equals("opencode"))draft.environment="ubuntu";
-            if(!draft.aiConnection.equals(aiConnection[0]) || aiChat[0].equals("new") || !draft.aiSavedThread.equals(aiThread[0]))draft.aiSavedThread="";
+            if(aiChatEdited&&(!draft.aiConnection.equals(aiConnection[0]) || aiChat[0].equals("new") || !draft.aiSavedThread.equals(aiThread[0])))draft.aiSavedThread="";
             draft.aiConnection=aiConnection[0];draft.aiModel=aiModel[0];draft.aiVariant=aiVariant[0];draft.aiMode=aiMode[0];draft.aiAccess=aiAccess[0];draft.aiChat=aiChat[0];draft.aiThread=aiThread[0];
             if(existing!=null&&codexChatEdited[0])draft.codexBindingBlockedRun=draft.codexSocketId;
             draft.codexConfirmActions=codexConfirm.isChecked();draft.aiProjectOnly=aiProjectScope.isChecked();draft.codexEnvironment = codexEnvironment[0]; draft.codexAccess = codexAccess[0]; draft.codexChat = codexChat[0]; draft.codexThread = codexThread[0]; draft.codexThreadName = codexThreadName[0];draft.codexSourceDirectory=codexSourceDirectory[0];
@@ -1701,7 +1775,7 @@ public final class WorkspaceController {
             }
             draft.updated = System.currentTimeMillis();
             String catalogAgent=AgentPreparation.agent(draft);String chosenId=draft.claudeAgent&&draft.claudeChat.equals("id")?draft.claudeThread:draft.geminiAgent&&draft.geminiChat.equals("id")?draft.geminiThread:draft.aiAgent.equals("opencode")&&draft.aiChat.equals("resume")?draft.aiThread:draft.environment.equals("codex")&&draft.codexChat.equals("id")?draft.codexThread:"";
-            if(existing==null&&!chosenId.isEmpty()&&chatOccupied(catalogAgent,draft.codexEnvironment,draft.aiConnection,chosenId)){activity.showToast(tr("Чат уже открыт в другой сессии","Chat is already open in another session"),true);return;}
+            if(existing==null&&!chosenId.isEmpty()&&chatOccupied(catalogAgent,draft.codexEnvironment,draft.geminiAgent?draft.geminiAuth:draft.aiConnection,chosenId)){activity.showToast(tr("Чат уже открыт в другой сессии","Chat is already open in another session"),true);return;}
             draft.restoreReview=false;
             if (existing == null) { draft.saved = !launchAfterSave; if(draft.saved&&!store.sessions.contains(draft))store.sessions.add(draft); }
             TerminalSession live = liveFor(draft);
@@ -1725,10 +1799,22 @@ public final class WorkspaceController {
     }
     private interface ChatChoice {void chosen(String id,String name,String sourceDirectory);}
     private boolean chatOccupied(String agent,String environment,String connection,String id){
-        for(WorkspaceStore.Session p:store.sessions){TerminalSession running=liveFor(p);if(running==null||!running.isRunning()||!AgentPreparation.agent(p).equals(agent)||!p.codexEnvironment.equals(environment))continue;
+        return chatOccupied(agent,environment,connection,id,null);
+    }
+    private boolean chatOccupied(String agent,String environment,String connection,String id,WorkspaceStore.Session except){
+        for(WorkspaceStore.Session p:store.sessions){TerminalSession running=liveFor(p);if(!AgentPreparation.agent(p).equals(agent)||!p.codexEnvironment.equals(environment))continue;
+            if(agent.equals("gemini")&&GeminiCli.antigravity(p)!=(except!=null?GeminiCli.antigravity(except):GeminiCli.ANTIGRAVITY.equals(connection)))continue;
+            if(running==null || !running.isRunning())continue;
+            if(p==except)continue;
             String thread=agent.equals("claude")?p.claudeThread:agent.equals("gemini")?p.geminiThread:agent.equals("opencode")?(!p.aiSavedThread.isEmpty()?p.aiSavedThread:p.aiThread):p.codexThread;
             if(thread.equals(id)&&(!agent.equals("opencode")||p.aiConnection.equals(connection)))return true;
         }return false;
+    }
+    private boolean rejectOccupiedChat(WorkspaceStore.Session p){
+        String agent=AgentPreparation.agent(p);
+        String id=p.claudeAgent&&p.claudeChat.equals("id")?p.claudeThread:p.geminiAgent&&p.geminiChat.equals("id")?p.geminiThread:p.aiAgent.equals("opencode")&&p.aiChat.equals("resume")?p.aiThread:p.environment.equals("codex")&&p.codexChat.equals("id")?p.codexThread:"";
+        if(id.isEmpty()||!chatOccupied(agent,p.codexEnvironment,p.aiConnection,id,p))return false;
+        activity.showToast(tr("Чат уже открыт в другой сессии","Chat is already open in another session"),true);return true;
     }
     private void chooseNativeChat(String agent,String environment,String cwd,String connection,java.util.function.BiConsumer<String,String> selected){
         String project=CodexProjects.directory(environment,cwd);if(project.isEmpty()){activity.showToast(WorkspaceText.tr("Укажите абсолютный рабочий каталог"),true);return;}
@@ -1807,7 +1893,7 @@ public final class WorkspaceController {
     private WorkspaceStore.Session currentCodex() {
         TerminalSession live = activity.getCurrentSession();
         if (live == null || !live.isRunning()) return null;
-        WorkspaceStore.Session profile = store.findByHandle(live.mHandle);
+        WorkspaceStore.Session profile = profileFor(live);
         return profile != null && profile.environment.equals("codex") ? profile : null;
     }
     private void refreshCliBadges(){if(!closed&&sidebar!=null)sidebar.refreshSessions();}
@@ -1837,7 +1923,7 @@ public final class WorkspaceController {
         if (codexStatus == null) return;
         if(desktopSessionBar!=null)desktopSessionBar.working(false);desktopSessionBar=null;
         codexStatus.removeAllViews();
-        TerminalSession aiLive=activity.getCurrentSession();WorkspaceStore.Session ai=aiLive==null?null:store.findByHandle(aiLive.mHandle);
+        TerminalSession aiLive=activity.getCurrentSession();WorkspaceStore.Session ai=aiLive==null?null:profileFor(aiLive);
         if(ai!=null&&aiLive.isRunning()&&agentChatUi!=null&&agentChatUi.structured()){
             cliUpdate.checkForRun(ai,this::refreshCliBadges);
         }
@@ -1947,7 +2033,7 @@ public final class WorkspaceController {
         TextView model=AgentStatusUi.row(body,"","model",()->{CodexStatus status=codexStatuses.get(p.id);if(!closed&&run.equals(p.codexSocketId)&&status!=null)chooseCodexModel(p,status);});
         TextView reasoning=AgentStatusUi.row(body,"","reasoning",()->{CodexStatus status=codexStatuses.get(p.id);if(!closed&&run.equals(p.codexSocketId)&&status!=null)chooseCodexEffort(p,status);});
         TextView speed=AgentStatusUi.row(body,"","speed",()->chooseCodexSpeed(p,run));
-        AlertDialog dialog=WorkspaceDialogs.builder(activity).setTitle(tr("Модель Codex","Codex model")).setView(AgentStatusUi.scroll(body)).setNegativeButton(tr("Закрыть","Close"),null).create();codexModelsDialog=dialog;
+        AlertDialog dialog=WorkspaceDialogs.builder(activity).glass(WorkspaceGlass.Kind.LIQUID).setTitle(tr("Модель Codex","Codex model")).setView(AgentStatusUi.scroll(body)).setNegativeButton(tr("Закрыть","Close"),null).create();codexModelsDialog=dialog;
         codexModelsUpdate=()->{WorkspaceStore.Session current=currentCodex();if(closed||!run.equals(p.codexSocketId)||current==null||!current.id.equals(p.id)){dialog.dismiss();return;}CodexStatus status=codexStatuses.get(p.id);
             model.setText(tr("Модель: ","Model: ")+codexModelValue(status));AgentStatusUi.available(model,status!=null&&status.error.isEmpty()&&status.models.length()>0);
             boolean supported=false;if(status!=null)for(int i=0;i<status.models.length();i++){JSONObject item=status.models.optJSONObject(i);if(item!=null&&item.optString("model").equals(status.model)&&item.optJSONArray("supportedReasoningEfforts")!=null&&item.optJSONArray("supportedReasoningEfforts").length()>0){supported=true;break;}}
@@ -1975,7 +2061,7 @@ public final class WorkspaceController {
         String[] labels=new String[choices.length];
         for(int i=0;i<choices.length;i++)labels[i]=codexSpeedLabel(choices[i]);
         int[] selection={java.util.Arrays.asList(choices).indexOf(profile.codexSpeed)};
-        AlertDialog dialog=WorkspaceDialogs.builder(activity).setTitle(tr("Скорость работы Codex","Codex speed"))
+        AlertDialog dialog=WorkspaceDialogs.builder(activity).glass(WorkspaceGlass.Kind.LIQUID).setTitle(tr("Скорость работы Codex","Codex speed"))
             .setSingleChoiceItems(labels,selection[0],(d,index)->{
                 selection[0]=index;((AlertDialog)d).getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
             }).setPositiveButton(tr("Применить","Apply"),null).setNegativeButton(tr("Отмена","Cancel"),null).create();
@@ -2055,7 +2141,7 @@ public final class WorkspaceController {
         if (status.models.length()==0) {activity.showToast(WorkspaceText.tr("Каталог моделей недоступен. После этого обновления запустите новый терминал Codex с прежним ID чата."), true);return;}
         String[] labels=new String[status.models.length()];int[] selected={0};
         for(int i=0;i<labels.length;i++) {org.json.JSONObject model=status.models.optJSONObject(i);labels[i]=model==null?"—":model.optString("displayName",model.optString("model"));if(model!=null && model.optString("model").equals(status.model))selected[0]=i;}
-        WorkspaceDialogs.builder(activity).setTitle(WorkspaceText.tr("Модель Codex"))
+        WorkspaceDialogs.builder(activity).glass(WorkspaceGlass.Kind.LIQUID).setTitle(WorkspaceText.tr("Модель Codex"))
             .setSingleChoiceItems(labels,selected[0],(d,w)-> {d.dismiss();chooseCodexEffortFor(profile,status,status.models.optJSONObject(w));})
             .setNegativeButton(WorkspaceText.tr("Отмена"),null).show();
     }
@@ -2074,7 +2160,7 @@ public final class WorkspaceController {
         if(values.isEmpty()) {String effort=model.optString("defaultReasoningEffort");if(!CodexModelSelection.effortLabel(effort).isEmpty()) {values.add(effort);labels.add(effortName(effort));}}
         if(values.isEmpty()) {activity.showToast(WorkspaceText.tr("Codex не сообщил доступные уровни для этой модели"),true);return;}
         String current=model.optString("model").equals(status.model)?status.effort:model.optString("defaultReasoningEffort");int[] selected={Math.max(0,values.indexOf(current))};
-        WorkspaceDialogs.builder(activity).setTitle(model.optString("displayName",model.optString("model"))+WorkspaceText.tr(" · поведение"))
+        WorkspaceDialogs.builder(activity).glass(WorkspaceGlass.Kind.LIQUID).setTitle(model.optString("displayName",model.optString("model"))+WorkspaceText.tr(" · поведение"))
             .setSingleChoiceItems(labels.toArray(new String[0]),selected[0],(d,w)-> {d.dismiss();confirmCodexModel(profile,model,values.get(w),values.size()==1);})
             .setNegativeButton(WorkspaceText.tr("Отмена"),null).show();
     }
@@ -2146,20 +2232,109 @@ public final class WorkspaceController {
             else activity.showToast(selection.error,true);
         }};tick.run();
     }
+    private boolean uniqueStopTarget(WorkspaceStore.Session profile, TerminalSession terminal) {
+        if (profile == null || liveFor(profile) != terminal) return false;
+        String run = workspaceRunId(profile);
+        if (isAgent(profile) && (run == null || !CodexSessionShell.validThread(run))) return false;
+        for (WorkspaceStore.Session other : store.sessions) {
+            if (other == profile) continue;
+            // A stale saved card can still contain this handle. A bound terminal
+            // identifies its real owner independently of that mutable field.
+            if (terminal.mHandle.equals(other.handle) && (!terminal.hasWorkspaceRunBinding()
+                || terminal.matchesWorkspaceRun(other.id,workspaceRunId(other)))) return false;
+            if (isAgent(profile) && isAgent(other) && run.equals(workspaceRunId(other))) {
+                if (liveFor(other) != null) return false;
+                for (TermuxSession session : live()) {
+                    if (session.getTerminalSession().matchesWorkspaceRun(other.id,run)) return false;
+                }
+            }
+        }
+        return !isAgent(profile) || terminal.matchesWorkspaceRun(profile.id,run);
+    }
+
+    /** Stop only the selected run, then finish only its still-owned PTY. An old helper receipt is not a launch prerequisite. */
     private void finishWorkspaceSession(TerminalSession terminal) {
-        WorkspaceStore.Session profile = store.findByHandle(terminal.mHandle);
-        if(profile!=null&&profile.geminiAgent){String runId=profile.geminiSocketId,environment=profile.codexEnvironment;boolean agy=GeminiCli.antigravity(profile);codexReader.execute(()->{try{
-            if(agy)GeminiLiveControl.request(activity.getFilesDir(),runId,AgentChatUi.op("stop"));
-            else GeminiCli.stop(activity,runId,environment);
-        }catch(Exception ignored){}activity.runOnUiThread(()->{if(terminal.isRunning())terminal.finishIfRunning();});});return;}
-        if(profile!=null&&profile.claudeAgent){String runId=profile.claudeSocketId,environment=profile.codexEnvironment;codexReader.execute(()->{try{ClaudeCode.stop(activity,runId,environment);}catch(Exception ignored){}activity.runOnUiThread(()->{if(terminal.isRunning())terminal.finishIfRunning();});});return;}
-        if(profile!=null&&profile.aiAgent.equals("opencode")){final WorkspaceStore.Session target=AiAgents.snapshot(profile);codexReader.execute(()->{try{AiAgents.call(activity,target.aiConnection,target,AiAgentsUi.op("stop"));}catch(Exception ignored){}activity.runOnUiThread(()->{if(terminal.isRunning())terminal.finishIfRunning();});});return;}
-        if (profile == null || !profile.environment.equals("codex")) { terminal.finishIfRunning(); return; }
-        final Runnable stop=CodexRpc.ownedStop(activity.getFilesDir(),profile);
-        codexReader.execute(() -> {
-            stop.run();
-            activity.runOnUiThread(() -> { if (terminal.isRunning()) terminal.finishIfRunning(); });
-        });
+        WorkspaceStore.Session profile = profileFor(terminal);
+        if (!uniqueStopTarget(profile, terminal)) { stopTargetChanged(terminal); return; }
+        if (!terminal.isRunning()) return;
+        if (!isAgent(profile)) { requestWorkspaceFinish(terminal); return; }
+        TerminalSession.ProcessCheck ownership = terminal.checkFinishOwner();
+        if (ownership == TerminalSession.ProcessCheck.REFUSED) { onWaitFailed(terminal); return; }
+        if (ownership == TerminalSession.ProcessCheck.EXIT_PENDING) return;
+        // A detached saved record can share an old endpoint. Close only the
+        // verified terminal in that case; don't address an ambiguous helper.
+        for (WorkspaceStore.Session other : store.sessions) {
+            if (other != profile && isAgent(other) && workspaceRunId(profile).equals(workspaceRunId(other))) {
+                requestWorkspaceFinish(terminal);
+                return;
+            }
+        }
+        if (!stoppingHandles.add(terminal.mHandle)) return;
+        WorkspaceStore.Session captured = WorkspaceRestart.snapshot(profile);
+        captured.codexRunV4 = profile.codexRunV4;
+        captured.codexChatV4 = profile.codexChatV4;
+        captured.agentStopV1 = profile.agentStopV1;
+        Thread worker = new Thread(() -> {
+            boolean acknowledged = false;
+            try {
+                if (terminal.checkFinishOwner() == TerminalSession.ProcessCheck.RUNNING) acknowledged = stopAgentHelper(captured);
+            } catch (Exception unavailable) { /* The native terminal has its own independent ownership check. */ }
+            final boolean helperConfirmed = acknowledged;
+            activity.runOnUiThread(() -> {
+                if (!stoppingHandles.remove(terminal.mHandle) || closed) return;
+                if (!WorkspaceRestart.sameRun(profile,captured) || !uniqueStopTarget(profile, terminal)) { stopTargetChanged(terminal); return; }
+                if (!terminal.isRunning()) return; // onFinished owns the pending close/restart.
+                if (!helperConfirmed) activity.showToast(tr("Помощник не подтвердил завершение. Закрываем терминал выбранного чата.",
+                    "The helper did not confirm shutdown. Closing this chat's terminal."), true);
+                requestWorkspaceFinish(terminal);
+            });
+        }, "workspace-agent-stop");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private boolean stopAgentHelper(WorkspaceStore.Session target) throws Exception {
+        if (target.environment.equals("codex")) {
+            return CodexRpc.requestOwnedStop(activity.getFilesDir(), target);
+        }
+        File endpoint = providerSocket(target);
+        if (target.agentStopV1 && endpoint != null &&
+            (AgentStopEvidence.confirmed(endpoint) || AgentStopEvidence.cancelNeverStarted(endpoint))) return true;
+        if (target.geminiAgent) {
+            if (GeminiCli.antigravity(target)) return Boolean.TRUE.equals(GeminiLiveControl.request(activity.getFilesDir(),
+                target.geminiSocketId, AgentChatUi.op("stop")).opt("stopConfirmed"));
+            GeminiCli.stop(activity,target.geminiSocketId,target.codexEnvironment);
+            return true;
+        }
+        if (target.claudeAgent) { ClaudeCode.stop(activity,target.claudeSocketId,target.codexEnvironment); return true; }
+        return Boolean.TRUE.equals(AiAgents.call(activity,target.aiConnection,target,AiAgentsUi.op("stop")).opt("stopConfirmed"));
+    }
+
+    private void requestWorkspaceFinish(TerminalSession terminal) {
+        if (terminal.isRunning() && terminal.requestFinish() == TerminalSession.FinishResult.REFUSED) onWaitFailed(terminal);
+    }
+
+    public boolean mayRemoveFinishedSession(TerminalSession terminal) {
+        return terminal != null && !terminal.isRunning() && !terminal.isProcessStatusUnknown();
+    }
+
+    public void onWaitFailed(TerminalSession terminal) {
+        stopFailed(terminal, tr("Не удалось подтвердить остановку процесса. Сессия остаётся открытой.",
+            "Could not confirm the process stop. The session remains open."));
+    }
+
+    private void stopTargetChanged(TerminalSession terminal) {
+        stopFailed(terminal, tr("Не удалось сопоставить терминал с выбранным запуском чата.",
+            "Could not match the terminal to the selected chat run."));
+    }
+
+    private void stopFailed(TerminalSession terminal, String message) {
+        if (closed) return;
+        if(sidebar!=null)sidebar.refreshSessions();
+        stoppingHandles.remove(terminal.mHandle);
+        boolean closing = pendingCloses.remove(terminal.mHandle);
+        boolean restarting = pendingRestarts.remove(terminal.mHandle) != null;
+        if (closing || restarting) activity.showToast(message, true);
     }
     private void chooseSshKey(EditText identity) {
         File[] files = new File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".ssh").listFiles();
@@ -2217,28 +2392,29 @@ public final class WorkspaceController {
     private final java.util.Set<String> restartPreparing=new java.util.HashSet<>();
     private void restartSession(WorkspaceStore.Session profile){restartSession(profile,null);}
     private void restartSession(WorkspaceStore.Session profile,View anchor){
-        if(closed||!store.isWritable()||restartPreparing.contains(profile.id))return;
+        if(closed||!store.isWritable()||restartPreparing.contains(profile.id)||closeSaving.contains(profile.id)||hasPendingEnd(liveFor(profile)))return;
         final TerminalSession live=liveFor(profile);
         final WorkspaceStore.Session captured=WorkspaceRestart.snapshot(profile);
         boolean agent=!AgentPreparation.agent(profile).isEmpty();
         String restartWarning=agent?tr("Перезапустить этот чат? Выполняемая задача будет остановлена. История и настройки сохранятся.","Restart this chat? Its running task will stop. History and settings will be retained."):tr("Перезапустить эту сессию? Текущая команда будет остановлена. Рабочий стол и другие сессии продолжат работу.","Restart this session? Its current command will stop. The desktop and other sessions will keep running.");
         Runnable restart=()->{
-            if(closed||!store.sessions.contains(profile)||!WorkspaceRestart.sameRun(profile,captured)||liveFor(profile)!=live||restartPreparing.contains(profile.id)||pendingRestarts.containsKey(captured.handle))return;
+            if(closed||!store.sessions.contains(profile)||!WorkspaceRestart.sameRun(profile,captured)||liveFor(profile)!=live||restartPreparing.contains(profile.id)||closeSaving.contains(profile.id)||hasPendingEnd(live))return;
+            if(rejectOccupiedChat(profile))return;
             if(live==null||!live.isRunning()){if(agent&&!WorkspaceRestart.bindRecorded(profile)){activity.showToast(tr("Не сохранён идентификатор чата. Выберите существующий чат в настройках сессии.","No recorded chat ID. Select the existing chat in session settings."),true);return;}if(live==null)launch(profile);else restartEnded.accept(profile,live);return;}
             if(live.getPid()<=0){activity.showToast(WorkspaceText.tr("Откройте терминал и дождитесь запуска"),false);return;}
-            Runnable stop=()->{pendingRestarts.put(live.mHandle,profile);store.save();finishWorkspaceSession(live);};
+            Runnable stop=()->{if(pendingCloses.contains(live.mHandle)||pendingRestarts.containsKey(live.mHandle)||stoppingHandles.contains(live.mHandle)||closeSaving.contains(profile.id)||liveFor(profile)!=live)return;pendingRestarts.put(live.mHandle,profile);store.save();finishWorkspaceSession(live);};
             if(!agent){stop.run();return;}
             restartPreparing.add(profile.id);
             reader.execute(()->{
                 JSONObject answer=null;
                 try{answer=chatSnapshot.read(captured);}catch(Exception ignored){}
                 final JSONObject result=answer;
-                codexHandler.post(()->{restartPreparing.remove(profile.id);if(closed||!store.sessions.contains(profile)||!WorkspaceRestart.sameRun(profile,captured)||liveFor(profile)!=live)return;
-                    if(!WorkspaceRestart.bind(profile,result)&&!WorkspaceRestart.bindRecorded(profile)){activity.showToast(tr("Не удалось подтвердить текущий чат. Локальный ID разговора также отсутствует. Выберите сохранённый чат в настройках.","Could not identify the current chat. The local conversation ID is also missing. Select the saved chat in session settings."),true);return;}if(live.isRunning())stop.run();else restartEnded.accept(profile,live);});
+                codexHandler.post(()->{restartPreparing.remove(profile.id);if(closed||!store.sessions.contains(profile)||!WorkspaceRestart.sameRun(profile,captured)||liveFor(profile)!=live||pendingCloses.contains(captured.handle)||pendingRestarts.containsKey(captured.handle)||stoppingHandles.contains(captured.handle)||closeSaving.contains(profile.id))return;
+                    if(!WorkspaceRestart.bind(profile,result)&&!WorkspaceRestart.bindRecorded(profile)){activity.showToast(tr("Не удалось подтвердить текущий чат. Локальный ID разговора также отсутствует. Выберите сохранённый чат в настройках.","Could not identify the current chat. The local conversation ID is also missing. Select the saved chat in session settings."),true);return;}if(rejectOccupiedChat(profile))return;if(live.isRunning())stop.run();else restartEnded.accept(profile,live);});
             });
         };
         if(anchor==null){confirm(restartWarning,restart);return;}
-        WorkspacePopover popup=new WorkspacePopover(activity).animated();
+        WorkspacePopover popup=new WorkspacePopover(activity).glass(WorkspaceGlass.Kind.LIQUID).animated();
         popup.label(agent?tr("Вы хотите перезапустить чат?","Do you want to restart the chat?"):tr("Вы хотите перезапустить сессию?","Do you want to restart the session?"));
         popup.label(agent?tr("Выполняемая задача будет остановлена. История и настройки сохранятся.","The running task will stop. History and settings will be retained."):tr("Текущая команда будет остановлена. Рабочий стол и другие сессии продолжат работу.","The current command will stop. The desktop and other sessions will keep running."));
         popup.choices(tr("Нет","No"),tr("Да","Yes"),restart);popup.showBelow(anchor);
@@ -2354,11 +2530,16 @@ public final class WorkspaceController {
     private final java.util.Set<String> closeSaving=new java.util.HashSet<>();
     private void finishClose(WorkspaceStore.Session profile, TerminalSession target, boolean save) {finishClose(profile,target,save,false);}
     private void finishClose(WorkspaceStore.Session profile, TerminalSession target, boolean save,boolean aiChecked) {
-        if(closed||WorkspaceStore.isBase(profile)||closeSaving.contains(profile.id)||!store.sessions.contains(profile))return;
-        if (liveFor(profile) != target||pendingCloses.contains(target.mHandle)) return;
+        if(closed||WorkspaceStore.isBase(profile)||closeSaving.contains(profile.id)||restartPreparing.contains(profile.id)||!store.sessions.contains(profile))return;
+        if (liveFor(profile) != target||pendingCloses.contains(target.mHandle)||pendingRestarts.containsKey(target.mHandle)||stoppingHandles.contains(target.mHandle)) return;
         if(save&&!profile.saved&&profile.environment.equals("codex")&&profile.codexChat.equals("new")&&target.isRunning()) {
             if(codexLoading){activity.showToast(WorkspaceText.tr("Дождитесь обновления статуса и повторите закрытие"),false);return;}
             loadCodexStatus(profile,()->{if(profile.codexChat.equals("id"))finishClose(profile,target,true);else activity.showToast(WorkspaceText.tr("ID чата ещё не получен. Дождитесь запуска либо выберите закрытие без сохранения."),true);});return;
+        }
+        if (target.isProcessStatusUnknown()) {
+            activity.showToast(tr("Состояние процесса не подтверждено. Сессия остаётся открытой.",
+                "The process state is unconfirmed. The session remains open."), true);
+            return;
         }
         if (target.isRunning() && target.getPid() <= 0) {
             activity.showToast(WorkspaceText.tr("Дождитесь запуска сессии"), false); return;
@@ -2376,14 +2557,31 @@ public final class WorkspaceController {
         if(!save)store.save(); pendingRestarts.remove(target.mHandle);
         if (target.isRunning()) { pendingCloses.add(target.mHandle); finishWorkspaceSession(target); }
         else {
-            retireProfile(profile);
-            activity.getTermuxTerminalSessionClient().removeFinishedSession(target); refresh();
+            removeAndRetire(profile,target); refresh();
         }
+    }
+    public boolean closeCapturedTerminal(TerminalSession terminal) {
+        WorkspaceStore.Session profile=terminal==null?null:profileFor(terminal);
+        if(profile==null||liveFor(profile)!=terminal)return false;
+        closeSession(profile); return true;
+    }
+    private boolean removeAndRetire(WorkspaceStore.Session profile,TerminalSession terminal) {
+        TermuxService service=activity.getTermuxService();
+        if(service==null||liveFor(profile)!=terminal||service.getIndexOfSession(terminal)<0)return false;
+        boolean wasCreating=creating; creating=true;
+        try {
+            activity.getTermuxTerminalSessionClient().removeFinishedSession(terminal);
+            if(service.getIndexOfSession(terminal)>=0)return false;
+            retireProfile(profile); return true;
+        } finally { creating=wasCreating; }
     }
     /** Only after the process exits: it must not recreate the history while we remove it. */
     private void retireProfile(WorkspaceStore.Session profile) {
         if(WorkspaceStore.isBase(profile))return;
         profile.handle = "";
+        profile.codexRunV4=false;
+        profile.codexChatV4=false;
+        profile.agentStopV1=false;
         if (!profile.saved) { store.sessions.remove(profile); if(!profile.keepHistory)eraseSessionFiles(profile); }
         store.save();
     }
@@ -2407,7 +2605,7 @@ public final class WorkspaceController {
         if (current == null || !current.isRunning() || current.getPid() <= 0) { activity.showToast(WorkspaceText.tr("Нет работающего терминала"), false); return; }
         String command = terminalInput.getText().toString();
         if (command.trim().isEmpty() && !(agentChatUi!=null&&agentChatUi.handlesComposer()&&agentChatUi.hasAttachments())) return;
-        WorkspaceStore.Session profile=store.findByHandle(current.mHandle);
+        WorkspaceStore.Session profile=profileFor(current);
         if(profile!=null&&(profile.aiAgent.equals("opencode")||profile.geminiAgent||profile.claudeAgent||CodexChatControl.enabled(activity.getFilesDir(),profile))&&agentChatUi.handlesComposer()){
             agentChatUi.send(command,()->{store.recordCommand(command);if(activity.getCurrentSession()==current&&terminalInput.getText().toString().equals(command)){terminalInput.setText("");terminalDrafts.remove(current.mHandle);if(agentChatUi.showing()&&screen==Screen.TERMINAL&&!activityStopped)leaveAgentInputIdle();}});return;
         }
@@ -2473,7 +2671,7 @@ public final class WorkspaceController {
         Collections.sort(notes, (a, b) -> Boolean.compare(b.favorite, a.favorite));
         int[] libraryTab = {notesOnly?2:selectedLibrary};
         String[] queries = {"", "", ""};
-        List<WorkspaceStore.Alias> aliases = new ArrayList<>(notesOnly?Collections.emptyList():store.aliases);WorkspaceStore.Session aliasOwner=activity.getCurrentSession()==null?null:store.findByHandle(activity.getCurrentSession().mHandle);String aliasScope=aliasOwner==null?"termux":ProjectFiles.environment(aliasOwner);aliases.removeIf(a->!a.environment.equals(aliasScope));aliases.sort((a,b)->Boolean.compare(b.favorite,a.favorite));
+        List<WorkspaceStore.Alias> aliases = new ArrayList<>(notesOnly?Collections.emptyList():store.aliases);WorkspaceStore.Session aliasOwner=activity.getCurrentSession()==null?null:profileFor(activity.getCurrentSession());String aliasScope=aliasOwner==null?"termux":ProjectFiles.environment(aliasOwner);aliases.removeIf(a->!a.environment.equals(aliasScope));aliases.sort((a,b)->Boolean.compare(b.favorite,a.favorite));
         List<Object> visible = new ArrayList<>(notesOnly?notes:commands);
         android.widget.BaseAdapter adapter = new android.widget.BaseAdapter() {
             public int getCount() { return visible.size(); }
@@ -2489,7 +2687,7 @@ public final class WorkspaceController {
                     preview.category = note.category; preview.favorite = note.favorite;
                 } else if(item instanceof WorkspaceStore.Alias){WorkspaceStore.Alias a=(WorkspaceStore.Alias)item;preview=new WorkspaceStore.Command();preview.name=a.name;preview.command=a.command;preview.category=WorkspaceAliases.label(a.environment)+" · "+a.category;preview.favorite=a.favorite;
                 } else preview = (WorkspaceStore.Command) item;
-                LinearLayout row = WorkspaceDialogs.commandRow(activity, preview); row.setDuplicateParentStateEnabled(true);
+                LinearLayout row = WorkspaceDialogs.commandRow(activity, preview, true); row.setDuplicateParentStateEnabled(true);
                 outer.addView(row, new FrameLayout.LayoutParams(-1, -2)); return outer;
             }
         };
@@ -2509,7 +2707,7 @@ public final class WorkspaceController {
         search.setMinHeight(dp(48)); heading.addView(search, new LinearLayout.LayoutParams(-1, -2));
         TextView empty = text(commands.isEmpty() ? tr("Сохраните команду в библиотеке.","Save a command in the library.") : WorkspaceText.tr("Ничего не найдено"), 12, MUTED);
         empty.setPadding(0, dp(12), 0, 0); empty.setVisibility(commands.isEmpty() ? View.VISIBLE : View.GONE); heading.addView(empty);
-        AlertDialog.Builder builder = WorkspaceDialogs.builder(activity).setCustomTitle(heading)
+        AlertDialog.Builder builder = WorkspaceDialogs.builder(activity).glass(WorkspaceGlass.Kind.LIQUID).setCustomTitle(heading)
             .setAdapter(adapter, (dialog, index) -> {
                 hideDialogKeyboard();
                 Object item=visible.get(index);String title,value;
@@ -2517,9 +2715,9 @@ public final class WorkspaceController {
                 else if(item instanceof WorkspaceStore.Alias){title=((WorkspaceStore.Alias)item).name;value=((WorkspaceStore.Alias)item).name;}
                 else{title=((WorkspaceStore.Command)item).name;value=((WorkspaceStore.Command)item).command;}
                 String previewText=item instanceof WorkspaceStore.Alias?((WorkspaceStore.Alias)item).command:value;
-                LinearLayout preview=previewBody(previewText,!(item instanceof WorkspaceStore.Note));
+                LinearLayout preview=previewBody(previewText,!(item instanceof WorkspaceStore.Note),true);
                 if(item instanceof WorkspaceStore.Alias){WorkspaceStore.Alias alias=(WorkspaceStore.Alias)item;previewMetadata(preview,alias.category,alias.favorite);preview.addView(text(WorkspaceAliases.label(alias.environment),12,MUTED));}
-                AlertDialog details=WorkspaceDialogs.builder(activity).setTitle(title).setView(formScroll(preview)).setPositiveButton(tr("Вставить","Insert"),(d,w)->insert.accept(value)).create();WorkspaceDialogs.centerLibrary(details);details.show();
+                AlertDialog details=WorkspaceDialogs.builder(activity).glass(WorkspaceGlass.Kind.LIQUID).setTitle(title).setView(formScroll(preview)).setPositiveButton(tr("Вставить","Insert"),(d,w)->insert.accept(value)).create();WorkspaceDialogs.centerLibrary(details);details.show();
             });
         String input = terminalInput.getText().toString();
 
@@ -2579,25 +2777,24 @@ public final class WorkspaceController {
     private void settingsRow(LinearLayout form,String label,Runnable action){TextView row=WorkspaceDialogs.action(activity,label,0);row.setOnClickListener(v->action.run());form.addView(row);}
     private void globalSettings(){show(Screen.SETTINGS,true);}
     private void settingsPage(LinearLayout form){
-        form.setTag("workspace-global-settings");form.setPadding(dp(21),dp(16),dp(21),dp(24));
-        TextView title=WorkspaceSettingsPage.text(activity,tr("Общие настройки","General settings"),26,TEXT);title.setTypeface(null,Typeface.BOLD);form.addView(title);form.addView(WorkspaceSettingsPage.text(activity,tr("Оформление, агенты, окружения и данные","Appearance, agents, environments and data"),12.8f,MUTED));
+        form.setTag("workspace-global-settings");form.setPadding(dp(21),0,dp(21),dp(24));
         LinearLayout appearance=WorkspaceSettingsPage.group(form,tr("Внешний вид","Appearance"));
         String languageCode=WorkspaceLanguage.choice(activity);
         String languageName=languageCode.equals("ru")?"Русский":languageCode.equals("en")?"English":"System";
-        LinearLayout[] language={null};language[0]=WorkspaceSettingsPage.row(appearance,tr("Язык интерфейса","Interface language"),languageName,0,()->{WorkspacePopover popup=new WorkspacePopover(activity).animated();String[] codes={"system","ru","en"},labels={"System","Русский","English"};for(int i=0;i<codes.length;i++){final String value=codes[i];popup.item(labels[i],0,()->{WorkspaceLanguage.select(activity,value);WorkspaceLanguage.apply(activity);refreshLanguage();});}popup.showDropdown(language[0]);});
+        LinearLayout[] language={null};language[0]=WorkspaceSettingsPage.row(appearance,tr("Язык интерфейса","Interface language"),languageName,R.drawable.sidebar_phosphor_translate,()->{WorkspacePopover popup=new WorkspacePopover(activity).animated();String[] codes={"system","ru","en"},labels={"System","Русский","English"};for(int i=0;i<codes.length;i++){final String value=codes[i];popup.item(labels[i],0,()->{WorkspaceLanguage.select(activity,value);WorkspaceLanguage.apply(activity);refreshLanguage();});}popup.showDropdown(language[0]);});
         WorkspaceSettingsPage.separator(appearance);SessionTextSize.control(appearance,()->{previewChatScale();if(activity.getPreferences()!=null)activity.getTerminalView().setTextSize(SessionTextSize.terminalPixels(activity,activity.getPreferences().getFontSize()));});
         LinearLayout agents=WorkspaceSettingsPage.group(form,tr("Агенты AI","AI agents"));
-        WorkspaceSettingsPage.row(agents,tr("Инструкции агентов","Agent instructions"),tr("Общие правила работы выбранного агента","Shared rules for the selected agent"),R.drawable.workspace_commands,()->AgentInstructionsUi.show(activity,currentProfile()));
-        WorkspaceSettingsPage.row(agents,AgentSkillsUi.label(activity),tr("Общие навыки по окружениям и агентам","Shared skills by environment and agent"),R.drawable.workspace_library,()->AgentSkillsUi.show(activity,currentProfile()));
+        WorkspaceSettingsPage.row(agents,tr("Инструкции агентов","Agent instructions"),tr("Общие правила работы выбранного агента","Shared rules for the selected agent"),R.drawable.sidebar_phosphor_book_open_text,()->AgentInstructionsUi.show(activity,currentProfile()));
+        WorkspaceSettingsPage.row(agents,AgentSkillsUi.label(activity),tr("Общие навыки по окружениям и агентам","Shared skills by environment and agent"),R.drawable.sidebar_phosphor_sparkle,()->AgentSkillsUi.show(activity,currentProfile()));
         LinearLayout data=WorkspaceSettingsPage.group(form,tr("Данные","Data"));
-        WorkspaceSettingsPage.toggle(data,tr("Автопроверка обновлений приложения","Automatic app update checks"),tr("Проверять при открытии приложения","Check when opening the app"),WorkspaceUpdates.autoEnabled(activity),enabled->WorkspaceUpdates.autoEnabled(activity,enabled));
-        WorkspaceSettingsPage.row(data,WorkspaceEnvironmentUpdates.label(activity),tr("Сведения о доступных обновлениях","Available update information"),R.drawable.workspace_server_refresh,()->WorkspaceEnvironmentUpdates.show(activity));
-        WorkspaceSettingsPage.row(data,WorkspaceErrorLibraryUi.label(activity),tr("Справка и диагностика","Help and diagnostics"),R.drawable.workspace_docs_external,()->WorkspaceErrorLibraryUi.show(activity,value->{WorkspaceStore.Command command=new WorkspaceStore.Command();command.command=value;insertCommand(command);}));
-        WorkspaceSettingsPage.row(data,tr("Истории чатов","Chat histories"),tr("Сохранённые разговоры агентов","Saved agent conversations"),R.drawable.workspace_library,this::showChatHistories);
-        WorkspaceSettingsPage.row(data,WorkspaceStorageCleanup.label(activity),tr("Выбрать данные перед очисткой","Choose data before cleanup"),R.drawable.workspace_folder,()->new WorkspaceStorageCleanup(activity,store,this::cleanupScopeInUse,p->liveFor(p)!=null,()->WorkspaceBackupUi.showRestored(activity,store,this::refreshLanguage),()->showChatHistories(true),this::refreshLanguage).show());
-        WorkspaceSettingsPage.row(data,WorkspaceBackupUi.label(activity),tr("Создание, проверка, восстановление и Alias","Create, verify, restore and aliases"),R.drawable.workspace_copy,()->WorkspaceBackupUi.show(activity,store,this::refreshLanguage,command->{WorkspaceStore.Session installation=new WorkspaceStore.Session();installation.name=tr("Пакеты из бэкапа","Backup packages");installation.environment="termux";installation.directory=TermuxConstants.TERMUX_HOME_DIR_PATH;installation.startup=command;launchNew(installation,true);}));
+        WorkspaceSettingsPage.toggle(data,tr("Автопроверка обновлений приложения","Automatic app update checks"),tr("Проверять при открытии приложения","Check when opening the app"),R.drawable.sidebar_phosphor_arrows_clockwise,WorkspaceUpdates.autoEnabled(activity),enabled->WorkspaceUpdates.autoEnabled(activity,enabled));
+        WorkspaceSettingsPage.row(data,WorkspaceEnvironmentUpdates.label(activity),tr("Сведения о доступных обновлениях","Available update information"),R.drawable.sidebar_phosphor_package,()->WorkspaceEnvironmentUpdates.show(activity));
+        WorkspaceSettingsPage.row(data,WorkspaceErrorLibraryUi.label(activity),tr("Справка и диагностика","Help and diagnostics"),R.drawable.sidebar_phosphor_bug,()->WorkspaceErrorLibraryUi.show(activity,value->{WorkspaceStore.Command command=new WorkspaceStore.Command();command.command=value;insertCommand(command);}));
+        WorkspaceSettingsPage.row(data,tr("Истории чатов","Chat histories"),tr("Сохранённые разговоры агентов","Saved agent conversations"),R.drawable.sidebar_phosphor_chats,this::showChatHistories);
+        WorkspaceSettingsPage.row(data,WorkspaceStorageCleanup.label(activity),tr("Выбрать данные перед очисткой","Choose data before cleanup"),R.drawable.sidebar_phosphor_broom,()->new WorkspaceStorageCleanup(activity,store,this::cleanupScopeInUse,p->liveFor(p)!=null,()->WorkspaceBackupUi.showRestored(activity,store,this::refreshLanguage),()->showChatHistories(true),this::refreshLanguage).show());
+        WorkspaceSettingsPage.row(data,WorkspaceBackupUi.label(activity),tr("Создание, проверка, восстановление и Alias","Create, verify, restore and aliases"),R.drawable.sidebar_phosphor_archive,()->WorkspaceBackupUi.show(activity,store,this::refreshLanguage,command->{WorkspaceStore.Session installation=new WorkspaceStore.Session();installation.name=tr("Пакеты из бэкапа","Backup packages");installation.environment="termux";installation.directory=TermuxConstants.TERMUX_HOME_DIR_PATH;installation.startup=command;launchNew(installation,true);}));
     }
-    private WorkspaceStore.Session currentProfile(){TerminalSession t=activity.getCurrentSession();return t==null?null:store.findByHandle(t.mHandle);}
+    private WorkspaceStore.Session currentProfile(){TerminalSession t=activity.getCurrentSession();return t==null?null:profileFor(t);}
     private void agentSettings(){
         List<WorkspaceStore.Session> agents=new ArrayList<>();for(WorkspaceStore.Session p:sortedSessions())if(isAgent(p))agents.add(p);
         String[] names=new String[agents.size()+1];for(int i=0;i<agents.size();i++)names[i]=agents.get(i).name;names[agents.size()]=tr("Создать чат","Create chat");
@@ -2614,7 +2811,7 @@ public final class WorkspaceController {
         }
         if(WorkspaceStorageCleanup.scopeInUse(store,scope,running))return true;
         if(scope.equals("termux"))for(com.termux.shared.shell.TermuxSession item:activity.getTermuxService().getTermuxSessions()){
-            TerminalSession terminal=item.getTerminalSession();WorkspaceStore.Session profile=store.findByHandle(terminal.mHandle);
+            TerminalSession terminal=item.getTerminalSession();WorkspaceStore.Session profile=profileFor(terminal);
             if(terminal.isRunning()&&WorkspaceStore.isBase(profile))try{
                 String stat=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc",Integer.toString(terminal.getPid()),"stat")),java.nio.charset.StandardCharsets.UTF_8);
                 if(!WorkspaceStorageCleanup.idleBaseShell(stat))return true;
@@ -2629,7 +2826,7 @@ public final class WorkspaceController {
         StringBuilder commands=new StringBuilder();int step=0;for(String command:profile.startupCommands())commands.append(++step).append(". ").append(command).append("\n\n");
         LinearLayout body=previewBody(commands.toString().trim(),true);
         TextView explanation=text(WorkspaceText.tr("Отменить следующие шаги запуска? Ниже все настроенные команды. Уже выполняемая команда продолжит работу."),13,MUTED);body.addView(explanation,0);
-        WorkspaceDialogs.builder(activity).setTitle(WorkspaceText.tr("Отменить команды запуска"))
+        WorkspaceDialogs.builder(activity).glass(WorkspaceGlass.Kind.LIQUID).setTitle(WorkspaceText.tr("Отменить команды запуска"))
             .setView(formScroll(body)).setPositiveButton(WorkspaceText.tr("Да"),(d,w)->cancelStartup(profile))
             .setNegativeButton(WorkspaceText.tr("Нет"),null).show();
     }
@@ -2716,6 +2913,7 @@ public final class WorkspaceController {
         if(WorkspaceChatHistories.deleting(s)){activity.showToast(tr("Удаление истории ещё выполняется","History deletion is still running"),true);return;}
 
         if(s.restoreReview){editSession(s,false);return;}
+        if(activity.getTermuxService()!=null&&store.sessions.contains(s))refresh();
         if(WorkspaceStore.isBase(s))baseRestartFailures=0;
         TerminalSession existing = liveFor(s);
         if (existing != null && existing.isRunning()) {
@@ -2725,7 +2923,12 @@ public final class WorkspaceController {
         launchNew(s, false);
     }
 
+    private boolean hasPendingEnd(TerminalSession terminal) {
+        return terminal != null && (pendingCloses.contains(terminal.mHandle) || pendingRestarts.containsKey(terminal.mHandle) || stoppingHandles.contains(terminal.mHandle));
+    }
+
     private void launchNew(WorkspaceStore.Session s, boolean add) {
+        if (hasPendingEnd(liveFor(s)) || rejectOccupiedChat(s)) return;
         if(AgentEnvironmentManager.busy(s)){activity.showToast(tr("Выполняется операция с окружением","An environment operation is in progress"),true);return;}
 
         if (s.environment.equals("ssh") && s.sshAuth.equals("password") && s.sshEncryptedPassword.isEmpty() && !pendingSshPasswords.containsKey(s.id)) {
@@ -2737,6 +2940,7 @@ public final class WorkspaceController {
             if(closed||activity.isFinishing())return;
             AgentPreparation.beforeLaunch(activity,s,openTerminal->{
                 if(closed||activity.isFinishing())return;
+                if(activity.getTermuxService()!=null&&store.sessions.contains(s))refresh();
                 TerminalSession previous=liveFor(s);
                 if(previous!=null&&previous.isRunning()){activity.getTermuxTerminalSessionClient().setCurrentSession(previous);show(Screen.TERMINAL,true);return;}
                 TerminalSession live=create(s,add,previous!=null?previous:null);
@@ -2757,7 +2961,7 @@ public final class WorkspaceController {
         return activity.getTermuxService().getTermuxSession(activity.getTermuxService().getIndexOfSession(session));
     }
     private boolean hasBaseProfile(){for(WorkspaceStore.Session s:store.sessions)if(WorkspaceStore.isBase(s))return true;return false;}
-    public boolean isBaseTerminal(TerminalSession terminal){return terminal!=null&&WorkspaceStore.isBase(store.findByHandle(terminal.mHandle));}
+    public boolean isBaseTerminal(TerminalSession terminal){return terminal!=null&&WorkspaceStore.isBase(profileFor(terminal));}
     public void ensureBaseTerminal() {
         TermuxService service=activity.getTermuxService();
         if(closed||creating||baseCreating||!store.isWritable()||service==null||service.wantsToStop()||!new File(TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH+"/bash").isFile())return;
@@ -2772,7 +2976,13 @@ public final class WorkspaceController {
     private TerminalSession create(WorkspaceStore.Session profile, boolean add) {
         return create(profile, add, null);
     }
+    private static void rememberAssignedChat(WorkspaceStore.Session p) {
+        if (p.saved && ((p.claudeAgent && "new".equals(p.claudeChat)) ||
+            (p.geminiAgent && "new".equals(p.geminiChat)) ||
+            ("opencode".equals(p.aiAgent) && "new".equals(p.aiChat)))) WorkspaceRestart.bindRecorded(p);
+    }
     private TerminalSession create(WorkspaceStore.Session profile, boolean add, TerminalSession replaced) {
+        if (hasPendingEnd(liveFor(profile)) || rejectOccupiedChat(profile)) return null;
         if(profile.restoreReview){editSession(profile,false);return null;}
         if(AgentEnvironmentManager.busy(profile)){activity.showToast(tr("Выполняется операция с окружением","An environment operation is in progress"),true);return null;}
         TermuxService service = activity.getTermuxService();
@@ -2788,6 +2998,13 @@ public final class WorkspaceController {
         SshPasswordBroker broker = null;
         GeminiKeyBroker geminiKeyBroker = null;
         boolean registeredNew=false;
+        // A saved, previously launched provider profile can still have the old "new"
+        // mode alongside its assigned conversation ID. Resume that ID on cold open.
+        if (profile.agentStopV1 || !profile.handle.isEmpty()) rememberAssignedChat(profile);
+        String oldCodexRun=profile.codexSocketId, newCodexRun=null, originalHandle=profile.handle;
+        String oldGeminiRun=profile.geminiSocketId,oldGeminiThread=profile.geminiThread,oldClaudeRun=profile.claudeSocketId,oldClaudeThread=profile.claudeThread,oldAiRun=profile.aiSocketId,oldAiThread=profile.aiThread,oldAiChat=profile.aiChat;
+        String newGeminiRun=null,newClaudeRun=null,newAiRun=null;
+        java.util.Set<TerminalSession> sessionsBeforeCreate=null;
         try {
             String askpass = null, socket = null;
             if (profile.environment.equals("ssh") && profile.sshAuth.equals("password")) {
@@ -2801,10 +3018,10 @@ public final class WorkspaceController {
             }
             if(AgentPreparation.supports(profile))AgentPreparation.prepare(activity);
             if(profile.geminiAgent||profile.claudeAgent)AgentInstructions.prepare(activity);
-            if(profile.geminiAgent){GeminiCli.prepare(activity,profile);profile.geminiSocketId=java.util.UUID.randomUUID().toString();if(profile.geminiChat.equals("new"))profile.geminiThread=java.util.UUID.randomUUID().toString();geminiKeyBroker=GeminiApiKeyVault.prepare(activity,profile);}
-            if(profile.claudeAgent){ClaudeCode.prepare(activity);profile.claudeSocketId=java.util.UUID.randomUUID().toString();if(profile.claudeChat.equals("new"))profile.claudeThread=java.util.UUID.randomUUID().toString();}
-            if(profile.aiAgent.equals("opencode")){AiAgents.prepare(activity);AiAgents.prepareLaunch(profile);}
-            if (profile.environment.equals("codex")) { profile.codexSocketId = java.util.UUID.randomUUID().toString(); CodexSessionShell.prepareBridge(activity);CodexChatControl.prepare(activity,profile); }
+            if(profile.geminiAgent){GeminiCli.prepare(activity,profile);newGeminiRun=java.util.UUID.randomUUID().toString();profile.geminiSocketId=newGeminiRun;if(profile.geminiChat.equals("new"))profile.geminiThread=java.util.UUID.randomUUID().toString();geminiKeyBroker=GeminiApiKeyVault.prepare(activity,profile);}
+            if(profile.claudeAgent){ClaudeCode.prepare(activity);newClaudeRun=java.util.UUID.randomUUID().toString();profile.claudeSocketId=newClaudeRun;if(profile.claudeChat.equals("new"))profile.claudeThread=java.util.UUID.randomUUID().toString();}
+            if(profile.aiAgent.equals("opencode")){AiAgents.prepare(activity);AiAgents.prepareLaunch(profile);newAiRun=profile.aiSocketId;}
+            if (profile.environment.equals("codex")) { newCodexRun=java.util.UUID.randomUUID().toString();profile.codexSocketId=newCodexRun; CodexSessionShell.prepareBridge(activity);CodexChatControl.prepare(activity,profile); }
             if (profile.environment.equals("codex") && (profile.codexChat.equals("choose") || profile.codexChat.equals("last"))) { activity.showToast(WorkspaceText.tr("Выберите конкретный чат или введите его ID в настройках сессии"), true); return null; }
             File rc = SessionShell.prepare(activity.getFilesDir(), profile, askpass, socket);
             profile.initializeProjectGit=false;
@@ -2813,16 +3030,23 @@ public final class WorkspaceController {
             if (add) {store.sessions.add(profile);registeredNew=true;}
             creating = true;
             TermuxSession created;
+            sessionsBeforeCreate=new java.util.HashSet<>();for(TermuxSession t:service.getTermuxSessions())sessionsBeforeCreate.add(t.getTerminalSession());
             try { created = service.createTermuxSession(TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH + "/bash",
                 new String[]{"--rcfile", rc.getAbsolutePath(), "-i"}, null, directory, false, profile.name);
             } finally { creating = false; }
             if (created == null) { if(geminiKeyBroker!=null)geminiKeyBroker.close(); if (broker != null) broker.close(); rollbackUnstarted(profile,registeredNew); activity.showToast(WorkspaceText.tr("Не удалось создать терминал"), true); return null; }
             TerminalSession session = created.getTerminalSession();
+            if(isAgent(profile))session.bindWorkspaceRun(profile.id,workspaceRunId(profile));
+            if(isAgent(profile)&&!profile.environment.equals("codex")){profile.agentStopV1=true;profile.codexRunV4=false;profile.codexChatV4=false;}
+            if (profile.environment.equals("codex")){profile.agentStopV1=false;profile.codexRunV4=true;profile.codexChatV4=AgentEnvironments.ubuntu(profile.codexEnvironment);}
             if(geminiKeyBroker!=null)geminiKeyBroker.attach(session::getPid);
             // The synchronous callback may have adopted it; discard that temporary record.
-            WorkspaceStore.Session adopted = store.findByHandle(session.mHandle);
+            WorkspaceStore.Session adopted = profileFor(session);
             if (adopted != null && adopted != profile) store.sessions.remove(adopted);
             profile.handle = session.mHandle;
+            // The first launch already has its original command line. Remember its
+            // assigned provider ID for the next open of this saved card.
+            rememberAssignedChat(profile);
             if(replacing&&desktopUi!=null)desktopUi.sessionRestarted(beforeRestart,profile);
             profile.updated = System.currentTimeMillis();
             configureAgentOutput(session,profile);
@@ -2842,23 +3066,53 @@ public final class WorkspaceController {
             rollbackUnstarted(profile,registeredNew);
             WorkspaceDiagnostics.failure(profile,e);
             if (broker != null) broker.close(); activity.showToast(WorkspaceText.tr("Не удалось подготовить сессию"), true); return null;
+        } finally {
+            // A service callback can throw after registering a terminal. Restore
+            // the prior run only when no new terminal appeared and no owner
+            // identity changed in the meantime.
+            if(newCodexRun!=null&&newCodexRun.equals(profile.codexSocketId)&&originalHandle.equals(profile.handle)){
+                boolean registered=false;
+                if(sessionsBeforeCreate!=null)for(TermuxSession t:service.getTermuxSessions())if(!sessionsBeforeCreate.contains(t.getTerminalSession())){registered=true;break;}
+                if(!registered)profile.codexSocketId=oldCodexRun;
+                else {profile.codexRunV4=true;profile.codexChatV4=AgentEnvironments.ubuntu(profile.codexEnvironment);if(registeredNew&&!store.sessions.contains(profile))store.sessions.add(profile);store.save();}
+            }
+            if(originalHandle.equals(profile.handle)){
+                boolean registered=false;if(sessionsBeforeCreate!=null)for(TermuxSession t:service.getTermuxSessions())if(!sessionsBeforeCreate.contains(t.getTerminalSession())){registered=true;break;}
+                if(!registered){
+                    if(newGeminiRun!=null&&newGeminiRun.equals(profile.geminiSocketId)){profile.geminiSocketId=oldGeminiRun;profile.geminiThread=oldGeminiThread;}
+                    if(newClaudeRun!=null&&newClaudeRun.equals(profile.claudeSocketId)){profile.claudeSocketId=oldClaudeRun;profile.claudeThread=oldClaudeThread;}
+                    if(newAiRun!=null&&newAiRun.equals(profile.aiSocketId)){profile.aiSocketId=oldAiRun;profile.aiThread=oldAiThread;profile.aiChat=oldAiChat;}
+                }else if(newGeminiRun!=null||newClaudeRun!=null||newAiRun!=null){profile.agentStopV1=true;if(registeredNew&&!store.sessions.contains(profile))store.sessions.add(profile);store.save();}
+            }
         }
     }
     private void rollbackUnstarted(WorkspaceStore.Session profile,boolean registeredNew) {
         if(registeredNew&&!profile.saved&&profile.handle.isEmpty()&&store.sessions.remove(profile))store.save();
+    }
+    private WorkspaceStore.Session recoverLiveCodexOwner(TerminalSession terminal) {
+        if(!terminal.hasWorkspaceRunBinding())return null;
+        WorkspaceStore.Session owner=null;
+        for(WorkspaceStore.Session candidate:store.sessions){
+            if(!isAgent(candidate)||!terminal.matchesWorkspaceRun(candidate.id,workspaceRunId(candidate)))continue;
+            if(owner!=null||liveFor(candidate)!=null)return null;
+            owner=candidate;
+        }
+        return owner;
     }
     public void refresh() {
         if (closed || creating) return;
         boolean changed = false;
         for (TermuxSession live : live()) {
             TerminalSession terminal = live.getTerminalSession();
-            if (store.findByHandle(terminal.mHandle) == null) {
+            if (profileFor(terminal) == null) {
+                WorkspaceStore.Session recovered=recoverLiveCodexOwner(terminal);
+                if(recovered!=null){recovered.handle=terminal.mHandle;configureAgentOutput(terminal,recovered);changed=true;continue;}
                 WorkspaceStore.Session profile = new WorkspaceStore.Session(); profile.handle = terminal.mHandle;
                 profile.name = terminal.mSessionName == null ? "Bash" : terminal.mSessionName;
                 profile.directory = live.getExecutionCommand().workingDirectory == null ? TermuxConstants.TERMUX_HOME_DIR_PATH : live.getExecutionCommand().workingDirectory;
                 profile.updated = System.currentTimeMillis(); store.sessions.add(profile); changed = true;
             } else {
-                WorkspaceStore.Session profile = store.findByHandle(terminal.mHandle);
+                WorkspaceStore.Session profile = profileFor(terminal);
                 configureAgentOutput(terminal,profile);
                 if (terminal.mSessionName != null && !profile.name.equals(terminal.mSessionName)) {
                     profile.name = terminal.mSessionName; changed = true;
@@ -2868,6 +3122,7 @@ public final class WorkspaceController {
         if (activity.getTermuxService() != null && store.isWritable()) {
             for (WorkspaceStore.Session profile : new ArrayList<>(store.sessions)) {
                 if (!WorkspaceStore.isBase(profile) && !profile.saved && liveFor(profile) == null && (!profile.handle.isEmpty()||unstartedOnLoad.contains(profile.id))) {
+                    if (profile.codexRunV4 || profile.agentStopV1) continue; // An app restart is not a request to discard local history.
                     store.sessions.remove(profile); if(!profile.handle.isEmpty()&&!profile.keepHistory)eraseSessionFiles(profile); changed = true;
                 }
             }
@@ -2878,7 +3133,8 @@ public final class WorkspaceController {
         renderTabs(); renderHeader(); if(screen!=Screen.SERVERS)renderContent();
     }
     public boolean onFinished(TerminalSession session) {
-        WorkspaceStore.Session profile = store.findByHandle(session.mHandle);
+        stoppingHandles.remove(session.mHandle);
+        WorkspaceStore.Session profile = profileFor(session);
         if(profile!=null&&!closed&&new File(activity.getFilesDir(),"workspace-package-jobs").isDirectory())try{reader.execute(()->{try{PackageOperationJournal.collect(activity.getFilesDir(),profile.id);}catch(Exception ignored){}});}catch(java.util.concurrent.RejectedExecutionException ignored){}
         WorkspaceDiagnostics.finished(session);
         if(desktopUi!=null&&profile!=null&&!pendingRestarts.containsKey(session.mHandle)&&!WorkspaceStore.isBase(profile))desktopUi.sessionClosed(profile);
@@ -2886,17 +3142,16 @@ public final class WorkspaceController {
         if(WorkspaceStore.isBase(profile)&&!pendingRestarts.containsKey(session.mHandle)&&activity.getTermuxService()!=null&&!activity.getTermuxService().wantsToStop()) {
             if(System.currentTimeMillis()-baseStartedAt<5000)baseRestartFailures++;else baseRestartFailures=0;
             if(baseRestartFailures>3){activity.showToast(WorkspaceText.tr("Terminal сразу завершается. Проверьте shell-настройки и перезапустите вручную."),true);return true;}
-            boolean selected=activity.getCurrentSession()==session;
             long delay=Math.max(300,3000-(System.currentTimeMillis()-lastBaseRestart));lastBaseRestart=System.currentTimeMillis();
-            codexHandler.postDelayed(()->{if(closed||activity.getTermuxService()==null||activity.getTermuxService().wantsToStop()||liveFor(profile)!=session)return;TerminalSession next=create(profile,false,session);if(next!=null){if(selected)activity.getTermuxTerminalSessionClient().setCurrentSession(next);refresh();}},delay);
+            codexHandler.postDelayed(()->{if(closed||activity.getTermuxService()==null||activity.getTermuxService().wantsToStop()||liveFor(profile)!=session)return;boolean selected=activity.getCurrentSession()==session;TerminalSession next=create(profile,false,session);if(next!=null){if(selected)activity.getTermuxTerminalSessionClient().setCurrentSession(next);refresh();}},delay);
             return true;
         }
         if (pendingCloses.remove(session.mHandle)) {
-            if (profile != null) retireProfile(profile);
-            activity.getTermuxTerminalSessionClient().removeFinishedSession(session); refresh(); return true;
+            if(profile!=null)removeAndRetire(profile,session);
+            refresh(); return true;
         }
         WorkspaceStore.Session restart = pendingRestarts.remove(session.mHandle);
-        if (restart == null || activity.getTermuxService() == null || activity.getTermuxService().wantsToStop()) return false;
+        if (restart == null || activity.getTermuxService() == null || activity.getTermuxService().wantsToStop()) return !mayRemoveFinishedSession(session);
         restartEnded.accept(restart,session);
         return true;
     }
@@ -2919,6 +3174,7 @@ public final class WorkspaceController {
         show(Screen.TERMINAL, true); return true;
     }
     public void close() {
+        glass.close();
         if(sidebar!=null)sidebar.dispose();if(codexModelsDialog!=null)codexModelsDialog.dismiss();closeLibraryWindow();
         cliUpdate.close();
         WorkspaceDocumentationUi.dispose(activity);

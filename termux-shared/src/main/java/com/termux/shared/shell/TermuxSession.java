@@ -189,7 +189,21 @@ public class TermuxSession {
             return;
         }
 
-        Logger.logDebug(LOG_TAG, "Send SIGKILL to \"" + mExecutionCommand.getCommandIdAndLabelLogString() + "\" TermuxSession");
+        boolean unstarted = mTerminalSession.cancelBeforeStart();
+        TerminalSession.FinishResult finish = unstarted
+            ? TerminalSession.FinishResult.REFUSED : mTerminalSession.requestFinish();
+        if (finish != TerminalSession.FinishResult.SUBMITTED) {
+            // Service shutdown cancels outstanding results even if the child has
+            // already exited or its identity cannot be verified for signaling.
+            if ((unstarted || processResult) && mExecutionCommand.setStateFailed(Errno.ERRNO_CANCELLED.getCode(),
+                context.getString(R.string.error_execution_cancelled)) && processResult) {
+                mExecutionCommand.resultData.exitCode = 130;
+                TermuxSession.processTermuxSessionResult(this, null);
+            }
+            return;
+        }
+
+        Logger.logDebug(LOG_TAG, "SIGKILL submitted to \"" + mExecutionCommand.getCommandIdAndLabelLogString() + "\" TermuxSession");
         if (mExecutionCommand.setStateFailed(Errno.ERRNO_FAILED.getCode(), context.getString(R.string.error_sending_sigkill_to_process))) {
             if (processResult) {
                 mExecutionCommand.resultData.exitCode = 137; // SIGKILL
@@ -201,9 +215,6 @@ public class TermuxSession {
                 TermuxSession.processTermuxSessionResult(this, null);
             }
         }
-
-        // Send SIGKILL to process
-        mTerminalSession.finishIfRunning();
     }
 
     /**

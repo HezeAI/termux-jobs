@@ -26,8 +26,8 @@ public class CodexChatControlTest {
         p.codexEnvironment="termux";assertFalse(CodexChatControl.enabled(c.getFilesDir(),p));p.codexEnvironment="ubuntu";p.environment="ubuntu";assertFalse(CodexChatControl.enabled(c.getFilesDir(),p));
     }
     @Test public void privateNewLauncherUsesExistingServerAndDoesNotStartSecondTui()throws Exception{
-        android.content.Context c=RuntimeEnvironment.application;WorkspaceStore.Session p=profile();CodexChatControl.prepare(c,p);String command=CodexChatControl.command(c.getFilesDir(),p,"/tmp/socket");assertTrue(command.contains("codex-chat-v1.cjs"));assertTrue(command.contains("'full' 'new'"));assertTrue(command.contains("'never'"));assertFalse(command.contains("codex --remote"));
-        File dir=CodexSessionShell.socketDirectory(c.getFilesDir());assertTrue(new File(dir,"codex-wire-v0.2.22.js").isFile());assertTrue(new String(Files.readAllBytes(new File(dir,"codex-chat-v1.cjs").toPath())).contains("turn/steer"));
+        android.content.Context c=RuntimeEnvironment.application;WorkspaceStore.Session p=profile();CodexChatControl.prepare(c,p);String command=CodexChatControl.command(c.getFilesDir(),p,"/tmp/socket");assertTrue(command.contains("codex-chat-v2.cjs"));assertTrue(command.contains("'full' 'new'"));assertTrue(command.contains("'never'"));assertFalse(command.contains("codex --remote"));
+        File dir=CodexSessionShell.socketDirectory(c.getFilesDir());assertTrue(new File(dir,"codex-wire-v0.2.22.js").isFile());assertTrue(new String(Files.readAllBytes(new File(dir,"codex-chat-v2.cjs").toPath())).contains("turn/steer"));
         p.codexChat="id";p.codexThread="known-history";p.codexSourceDirectory="/root/original";String resume=CodexChatControl.command(c.getFilesDir(),p,"/tmp/socket");assertTrue(resume.contains("'id' 'known-history'"));assertTrue(resume.contains("'/root/original'"));
     }
     private TermuxActivity activity()throws Exception{

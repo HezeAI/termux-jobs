@@ -53,7 +53,24 @@ public class WorkspaceSettingsMenuTest {
     void click(View root,String label){View row=text(root,label);assertNotNull(label,row);while(!row.isClickable())row=(View)row.getParent();row.performClick();idle();}
     @Test public void settingsAreScrollContentUnderCommonHeaderWithGroupedCardsInBothLanguages()throws Exception{
         for(String language:new String[]{"ru","en"}){boolean ru=language.equals("ru");AlertDialog before=ShadowAlertDialog.getLatestAlertDialog();View root=open(language);assertNotNull(root);assertSame(before,ShadowAlertDialog.getLatestAlertDialog());assertTrue(root.getParent() instanceof ScrollView);assertNull(text(root,ru?"Закрыть":"Close"));String all=allText(root);String[] names=ru?new String[]{"Внешний вид","Агенты AI","Данные"}:new String[]{"Appearance","AI agents","Data"};int last=-1;for(String name:names){int next=all.indexOf(name);assertTrue(name,next>last);last=next;}assertNull(text(root,ru?"Дополнительно":"Advanced"));assertNull(text(root,ru?"О приложении":"About"));assertNull(text(root,ru?"Агенты и модели":"Agents and models"));assertNull(text(root,ru?"Проектные инструкции":"Project instructions"));assertNull(text(root,"Ubuntu AI"));assertNotNull(text(root,ru?"Инструкции агентов":"Agent instructions"));assertNotNull(root.findViewWithTag("automatic-app-updates"));assertNotNull(root.findViewWithTag("session-text-size-preview"));assertNotNull(text(root,ru?"Русский":"English"));assertNotNull(text(root,"50%"));assertNotNull(text(root,"150%"));
-            assertTrue(controller.onBack());assertEquals(View.GONE,activity.findViewById(R.id.workspace_content).getVisibility());assertNull(activity.getCurrentSession());}
+            assertFalse(((ScrollView)root.getParent()).isVerticalScrollBarEnabled());
+            View header=activity.findViewById(R.id.workspace_header);
+            View menu=header.findViewWithTag("workspace-menu");
+            String title=ru?"Общие настройки":"General settings";
+            String description=ru?"Оформление, агенты, окружения и данные":"Appearance, agents, environments and data";
+            TextView heading=text(header,title), subtitle=text(header,description);
+            assertNotNull(heading);assertNotNull(subtitle);
+            assertSame(heading.getParent(),subtitle.getParent());
+            ViewGroup top=(ViewGroup)menu.getParent();
+            assertEquals(top.indexOfChild(menu)+1,top.indexOfChild((View)heading.getParent()));
+            assertNull(text(root,title));assertNull(text(root,description));
+            View content=activity.findViewById(R.id.workspace_content);
+            View page=(View)content.getParent();
+            assertSame(page,header.getParent());assertTrue(WorkspaceGlass.hasSurface(page));
+            assertNull(content.getBackground());
+            assertEquals(android.graphics.Color.TRANSPARENT,((android.graphics.drawable.ColorDrawable)header.getBackground()).getColor());
+            assertTrue(controller.onBack());assertFalse(WorkspaceGlass.hasSurface(page));
+            assertEquals(View.GONE,content.getVisibility());assertNull(activity.getCurrentSession());}
         assertEquals(0,backupInventory);assertEquals(0,updateInventory);
     }
     @Test public void transferredActionsOpenActualWindowsAndReturnWithoutMaintenance()throws Exception{

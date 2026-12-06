@@ -70,7 +70,7 @@ jobs_agent_check() (
     for tool in $(jobs_agent_base_tools "$agent" "$auth"); do if jobs_agent_has_base_tool "$tool"; then printf 'READY:%s\n' "$tool"; else printf 'MISSING:%s\n' "$tool"; fi; done
     if [[ -r /etc/ssl/certs/ca-certificates.crt ]]; then printf 'READY:ca-certificates\n'; else printf 'MISSING:ca-certificates\n'; fi
     if [[ $agent == gemini && $auth == antigravity ]]; then
-        if jobs_agy_binary >/dev/null; then printf 'READY:agy-cli\n'; else printf 'MISSING:agy-cli\n'; fi
+        if jobs_agent_cli_binary antigravity >/dev/null; then printf 'READY:agy-cli\n'; else printf 'MISSING:agy-cli\n'; fi
         if jobs_agy_node >/dev/null; then printf 'READY:node\n'; else printf 'MISSING:node\n'; fi
         printf 'CHECK:done\n'
         return

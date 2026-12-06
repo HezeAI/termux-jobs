@@ -127,6 +127,11 @@ public class TermuxTerminalSessionClient extends TermuxTerminalSessionClientBase
     }
 
     @Override
+    public void onSessionWaitFailed(TerminalSession session) {
+        mActivity.onWorkspaceSessionWaitFailed(session);
+    }
+
+    @Override
     public void onSessionFinished(final TerminalSession finishedSession) {
         if (mActivity.onWorkspaceSessionFinished(finishedSession)) return;
         mActivity.refreshWorkspace();
@@ -396,17 +401,30 @@ public class TermuxTerminalSessionClient extends TermuxTerminalSessionClientBase
 
     public void removeFinishedSession(TerminalSession finishedSession) {
         if(mActivity.isWorkspaceBaseTerminal(finishedSession))return;
+        if(!mActivity.mayRemoveWorkspaceSession(finishedSession))return;
         // Return pressed with finished session - remove it.
         TermuxService service = mActivity.getTermuxService();
         if (service == null) return;
 
+        TerminalSession selectedSession = mActivity.getCurrentSession();
         int index = service.removeTermuxSession(finishedSession);
+
+        // A stale request, or a session that could not finish, did not remove anything.
+        if (index < 0 || service.getIndexOfSession(finishedSession) >= 0) return;
 
         int size = service.getTermuxSessionsSize();
         if (size == 0) {
             // There are no sessions to show, so finish the activity.
             mActivity.finishActivityIfNotFinishing();
         } else {
+            // Removing a background session must not change the active terminal, even
+            // if the synchronous session-list callback changed the attached session.
+            if (selectedSession != null && selectedSession != finishedSession &&
+                service.getIndexOfSession(selectedSession) >= 0) {
+                if (mActivity.getCurrentSession() != selectedSession)
+                    setCurrentSession(selectedSession);
+                return;
+            }
             if (index >= size) {
                 index = size - 1;
             }

@@ -504,9 +504,7 @@ class ClaudeEditor(Editor):
         return super().save(request)
 
     def cli(self):
-        pinned = self.home / '.local/share/termux-jobs/claude-code/2.1.296/claude'
-        managed = self.env.get('JOBS_CLAUDE_MANAGED')
-        executable = managed or (str(pinned) if pinned.is_file() else shutil.which('claude'))
+        executable = self.env.get('JOBS_CLAUDE_BINARY') or shutil.which('claude')
         result = {'path': executable, 'version': None, 'behaviorVerified': False, 'verifiedVersions': ['2.1.296']}
         if executable:
             try:

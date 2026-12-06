@@ -71,7 +71,7 @@ final class AgentComposerControls {
             initialized=true;agent=nextAgent;
             for(View v:new View[]{input,star,send,attachment,pair,fieldLine,toggles,card,status,stop,limits})remove(v);
             row.removeAllViews();card.removeAllViews();fieldLine.removeAllViews();tools.removeAllViews();for(View libraryItem:new View[]{commands,aliases,terminalNotes})remove(libraryItem);row.setOrientation(LinearLayout.VERTICAL);row.setBaselineAligned(false);row.setClickable(true);
-            GradientDrawable background=new GradientDrawable();background.setColor(0xff232426);background.setCornerRadius(dp(24));background.setStroke(dp(1),0xff393a3c);card.setBackground(background);row.setBackgroundColor(android.graphics.Color.TRANSPARENT);row.setPadding(dp(12),0,dp(12),dp(10));
+            GradientDrawable background=new GradientDrawable();background.setColor(0xff232426);background.setCornerRadius(dp(24));background.setStroke(dp(1),0xff393a3c);card.setBackground(background);WorkspaceGlass.surface(card,WorkspaceGlass.Kind.LIQUID,24);row.setBackgroundColor(android.graphics.Color.TRANSPARENT);row.setPadding(dp(12),0,dp(12),dp(10));
             if(!agent)row.addView(toggles,new LinearLayout.LayoutParams(-1,-2));
             row.addView(card,new LinearLayout.LayoutParams(-1,-2));
             fieldLine.addView(input,new LinearLayout.LayoutParams(0,-2,1));

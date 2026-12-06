@@ -5,6 +5,8 @@ const net = require('node:net');
 const path = require('node:path');
 const os = require('node:os');
 const {spawn} = require('node:child_process');
+function processIdentity(pid){try{const raw=fs.readFileSync('/proc/'+pid+'/stat','utf8'),f=raw.slice(raw.lastIndexOf(')')+2).split(' ');return /^\d+$/.test(f[19]||'')?{parent:Number(f[1]),start:f[19]}:null;}catch{return null;}}
+function signalOwned(child,signal){const current=child&&processIdentity(child.pid),origin=child?._jobsOrigin;if(!origin||origin.parent!==process.pid||!current||current.parent!==origin.parent||current.start!==origin.start||child.exitCode!==null||child.signalCode!==null)return false;try{return child.kill(signal);}catch{return false;}}
 const {safeModel}=require('./gemini-live.cjs');
 const safeMode=v=>['default','auto_edit','plan'].includes(v);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -100,6 +102,9 @@ async function run(socket, model, mode, chat, thread, auth = 'auto') {
   if (!uuid.test(require('node:path').basename(socket, '.sock'))) throw new Error('Invalid control socket');
   // Unique run sockets: refuse to overwrite a controller that might still be live.
   if (fs.existsSync(socket)) throw new Error('Gemini controller socket already exists');
+  fs.writeFileSync(socket+'.helper-start','L',{mode:0o600,flag:'wx'});
+  let workerMayStart=false,serverForFailure,authForFailure;
+  try {
   const requestedBinary = process.env.JOBS_GEMINI_BINARY;
   if (!requestedBinary || !path.isAbsolute(requestedBinary)) throw new Error('Missing Gemini runtime');
   // Node resolves module URLs through symlinks. Give the hash-pinned loader the
@@ -113,6 +118,7 @@ async function run(socket, model, mode, chat, thread, auth = 'auto') {
   delete process.env.JOBS_GEMINI_KEY_FILE;
   delete process.env.JOBS_GEMINI_KEY_SOCKET;
   const authConfig = authEnvironment(auth, path.join(authRoot, path.basename(socket, '.sock') + '.json'),{...process.env,...(selectedKey?{GEMINI_API_KEY:selectedKey}:{})});
+  authForFailure=authConfig;
   let child, finished = false, stopping = false, timer, watch;
   const peers = new Set(), commands=new Map();let serial=0,childEpoch=0;
   const startedAt=Date.now(),statusPath=socket.replace(/\.sock$/,'.status.json');
@@ -165,28 +171,29 @@ async function run(socket, model, mode, chat, thread, auth = 'auto') {
           childRequest({op:request.op,model:request.model,level:request.level,mode:request.mode,id:request.id,outcome:request.outcome,token:request.token}).then(value=>{if(['permission','answer','receipt'].includes(request.op))value=permissionReply(value,request);if(!peer.destroyed)peer.end(JSON.stringify(value)+'\n');});return;
         }
         if (request.op !== 'stop') return peer.end('{"ok":false}\n');
-        peer.jobsStop=true;stop(); // Acknowledge only after the owned child exits.
+        peer.jobsStop=true;if(!stop()){peer.jobsStop=false;peer.end('{"ok":false,"error":"STOP_UNCONFIRMED"}\n');} // Acknowledge only after the owned child exits.
       }
     });
   });
+  serverForFailure=server;
   const finish = code => {
     if (finished) return; finished = true;
     clearTimeout(timer); clearInterval(watch);
     for(const task of commands.values()){clearTimeout(task.timer);task.resolve({ok:false,error:'ENDED'});}commands.clear();
     publish({...status,available:false,state:'ended'});
-    for (const peer of peers) peer.end(JSON.stringify(peer.jobsStop?{ok:true}:{ok:false,error:'ENDED'})+'\n');
-    server.close();
+    for (const peer of peers) peer.end(JSON.stringify(peer.jobsStop?{ok:true,stopConfirmed:true}:{ok:false,error:'ENDED'})+'\n');
+    server.close(()=>{try{fs.writeFileSync(socket+'.helper-exited','x',{mode:0o600,flag:'wx'});}catch{}});
     authConfig.cleanup();
-    try { fs.unlinkSync(socket); } catch {}
     process.exitCode = Number.isInteger(code) ? code : (stopping ? 0 : 1);
   };
   const stop = () => {
-    if (stopping || finished) return; stopping = true;
-    if (!child || child.exitCode !== null || child.signalCode !== null) return finish(0);
-    child.kill('SIGTERM');
+    if (finished) return false;if(stopping)return true;
+    if (!child || child.exitCode !== null || child.signalCode !== null){stopping=true;finish(0);return true;}
+    if(!signalOwned(child,'SIGTERM'))return false;stopping=true;
     timer = setTimeout(() => {
-      if (!finished && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      if (!finished && child.exitCode === null && child.signalCode === null) signalOwned(child,'SIGKILL');
     }, 3000);
+    return true;
   };
   try {await new Promise((resolve, reject) => {server.once('error', reject); server.listen(socket, resolve);});}
   catch(error){authConfig.cleanup();throw error;}
@@ -203,6 +210,7 @@ async function run(socket, model, mode, chat, thread, auth = 'auto') {
     const registration='data:text/javascript,'+encodeURIComponent('import {register} from \"node:module\";register('+JSON.stringify(loader)+');');
     const next = spawn(process.execPath, ['--require',path.join(__dirname,'gemini-live.cjs'),'--import',registration,binary, ...args], {stdio:['inherit','inherit','inherit','ipc'], env});
     child = next; authOverride = undefined;
+    next.once('spawn',()=>{const origin=processIdentity(next.pid);if(origin&&origin.parent===process.pid)next._jobsOrigin=origin;});
     next.on('message', message => {
       if(next!==child||finished||stopping)return;
       if(message?.type==='jobs-gemini-status'&&message.value&&typeof message.value==='object')publish(message.value);
@@ -225,8 +233,9 @@ async function run(socket, model, mode, chat, thread, auth = 'auto') {
       finish(code);
     });
   };
-  launch();
+  workerMayStart=true;launch();
   watch = setInterval(() => {if (process.ppid !== parent) stop();}, 500);
+  }catch(error){if(!workerMayStart){if(serverForFailure?.listening)await new Promise(r=>serverForFailure.close(r));authForFailure?.cleanup();try{fs.writeFileSync(socket+'.helper-exited','x',{mode:0o600,flag:'wx'});}catch{}}throw error;}
 }
 function stopProxy(socket) {
   return new Promise((resolve, reject) => {
@@ -235,10 +244,10 @@ function stopProxy(socket) {
     client.on('connect', () => client.write('{"op":"stop"}\n'));
     client.on('data', data => {response += data; if (response.length > 1024) client.destroy(new Error('Oversized response'));});
     client.on('error', reject);
-    client.on('end', () => {try {if (!JSON.parse(response).ok) throw new Error('Stop failed'); resolve();} catch(e) {reject(e);}});
+    client.on('end', () => {try {const result=JSON.parse(response);if (!result.ok||result.stopConfirmed!==true) throw new Error('Stop failed'); resolve();} catch(e) {reject(e);}});
   });
 }
-module.exports = {takeApiKey,takeApiKeySocket,argsFor, run, stopProxy, authEnvironment, permissionReply};
+module.exports = {takeApiKey,takeApiKeySocket,argsFor, run, stopProxy, authEnvironment, permissionReply,signalOwned};
 if (require.main === module) {
   const [op, socket, ...args] = process.argv.slice(2);
   (op === 'run' ? run(socket, ...args) : op === 'stop' ? stopProxy(socket) : Promise.reject(new Error('Unknown operation')))

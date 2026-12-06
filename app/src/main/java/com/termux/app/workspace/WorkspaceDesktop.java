@@ -197,7 +197,7 @@ final class WorkspaceDesktop {
         if(target(p).equals("termux")&&WorkspaceDesktopGpu.mode(activity,"termux").equals("wrapper")||WorkspaceDesktopWrapper.bridgeSupported(target(p))&&WorkspaceDesktopGpu.mode(activity,target(p)).equals("bionic-glibc")){
             body.removeView(rendererRow);LinearLayout renderLine=new LinearLayout(activity);renderLine.setGravity(Gravity.CENTER_VERTICAL);
             renderLine.addView(rendererRow,new LinearLayout.LayoutParams(0,-2,1));
-            wrapperFolder=WorkspaceDialogs.action(activity,"",0);wrapperFolder.setTag("desktop-wrapper-folder");wrapperFolder.setCompoundDrawablesWithIntrinsicBounds(R.drawable.workspace_folder,0,0,0);
+            wrapperFolder=WorkspaceDialogs.action(activity,"",0);wrapperFolder.setTag("desktop-wrapper-folder");wrapperFolder.setCompoundDrawables(WorkspaceIconButton.menuGlyph(activity,R.drawable.workspace_folder,22),null,null,null);
             wrapperFolder.setGravity(Gravity.CENTER);wrapperFolder.setMinHeight(WorkspaceDialogs.dp(activity,48));wrapperFolder.setContentDescription(tr("Выбрать ZIP драйвера Bionic","Choose Bionic driver ZIP"));
             LinearLayout.LayoutParams folderParams=new LinearLayout.LayoutParams(WorkspaceDialogs.dp(activity,52),WorkspaceDialogs.dp(activity,48));folderParams.leftMargin=WorkspaceDialogs.dp(activity,6);renderLine.addView(wrapperFolder,folderParams);body.addView(renderLine);
             wrapperFolder.setOnClickListener(v->{if(rendererBusy())return;dialog[0].dismiss();wrapper.choose(()->closed||rendererBusy()||!sameSession(p,selected.get()),()->{if(!closed&&sameSession(p,selected.get())&&visible.getAsBoolean())menu();});});
@@ -217,18 +217,18 @@ final class WorkspaceDesktop {
         if(operation.equals("firefox-dns-enable")||operation.equals("firefox-dns-disable")){
             if(!DesktopPrograms.supportsFirefox(target(p)))return;
             boolean enable=operation.endsWith("-enable");
-            AlertDialog confirm=WorkspaceDialogs.builder(activity).setTitle(tr("Firefox · DNS через HTTPS","Firefox · DNS over HTTPS"))
+            AlertDialog confirm=WorkspaceDialogs.builder(activity).glass(WorkspaceGlass.Kind.FLUTED).setTitle(tr("Firefox · DNS через HTTPS","Firefox · DNS over HTTPS"))
                 .setMessage(tr("Закройте все окна Firefox. Настройка действует только на его профили в этом окружении. Запросы имён сайтов будут отправляться Cloudflare по HTTPS (mozilla.cloudflare-dns.com); при недоступности используется обычный DNS. Системный DNS и проверка сертификатов не меняются. Прежние user.js сохраняются для отключения; изменённые вручную файлы не перезаписываются. Сначала хотя бы раз запустите Firefox, чтобы был создан профиль.","Close all Firefox windows. This affects only its profiles in this environment. Site-name queries go to Cloudflare over HTTPS (mozilla.cloudflare-dns.com), with ordinary DNS fallback. System DNS and certificate checks stay unchanged. Original user.js files are saved for disabling; local edits are preserved. Start Firefox once first to create its profile."))
                 .setNegativeButton(tr("Назад","Back"),null).setPositiveButton(enable?tr("Включить","Enable"):tr("Отключить","Disable"),(d,w)->programs.setDns(enable)).create();confirm.setCanceledOnTouchOutside(false);confirm.show();return;
         }
         if(operation.equals("firefox-compat-enable")||operation.equals("firefox-compat-disable")){
             boolean enable=operation.endsWith("-enable");
-            AlertDialog confirm=WorkspaceDialogs.builder(activity).setTitle(tr("Firefox · Совместимость с PRoot","Firefox · PRoot compatibility"))
+            AlertDialog confirm=WorkspaceDialogs.builder(activity).glass(WorkspaceGlass.Kind.FLUTED).setTitle(tr("Firefox · Совместимость с PRoot","Firefox · PRoot compatibility"))
                 .setMessage(tr("Сначала установите Firefox и закройте его окна. Режим устраняет проверенную ошибку общей памяти в Android/PRoot, но ослабляет защиту обмена памятью между процессами Firefox (seals). Песочница целиком не отключается. Изменение действует только для Firefox, запускаемого из меню рабочего стола. Рабочий стол останавливать не требуется. Можно отключить здесь же; собственные изменения ярлыка не перезаписываются.","Install Firefox and close its windows first. This mode works around the confirmed Android/PRoot shared-memory error, but weakens Firefox inter-process shared-memory protection (seals). It does not disable the entire sandbox. It applies only to Firefox launched from the desktop menu. The desktop can keep running. Disable it here; local launcher edits are never overwritten."))
                 .setNegativeButton(tr("Назад","Back"),null).setPositiveButton(enable?tr("Включить","Enable"):tr("Отключить","Disable"),(d,w)->programs.setCompatibility(enable)).create();confirm.setCanceledOnTouchOutside(false);confirm.show();return;
         }
         if(!operation.equals("repair-launchers"))return;
-        AlertDialog confirm=WorkspaceDialogs.builder(activity).setTitle(tr("Исправить права ярлыков?","Repair launcher permissions?"))
+        AlertDialog confirm=WorkspaceDialogs.builder(activity).glass(WorkspaceGlass.Kind.FLUTED).setTitle(tr("Исправить права ярлыков?","Repair launcher permissions?"))
             .setMessage(tr("В выбранном окружении файлам .desktop, совпавшим с контрольными суммами установленных пакетов, будет добавлено чтение и запись для владельца. Исходные права сохраняются в ~/.local/state/termux-jobs/launcher-permissions.json.","Add owner read/write permission to .desktop files matching installed package checksums in the selected environment. Original permissions are saved in ~/.local/state/termux-jobs/launcher-permissions.json."))
             .setNegativeButton(tr("Назад","Back"),null).setPositiveButton(tr("Исправить","Repair"),(d,w)->startMaintenance(operation,p)).create();confirm.setCanceledOnTouchOutside(false);confirm.show();
     }
@@ -511,7 +511,7 @@ final class WorkspaceDesktop {
         }
         boolean busy=phase.equals("checking")||phase.equals("installing")||phase.equals("cancelling");
         if(busy){
-            if(progress==null)progress=new DesktopInstallUi(activity,"X11 · "+WorkspaceEnvironments.label(t),()->{graphical.clear();send("cancel",progressOrigin!=null?progressOrigin:selected.get());sync();});
+            if(progress==null)progress=new DesktopInstallUi(activity,"X11 · "+WorkspaceEnvironments.label(t),()->{graphical.clear();send("cancel",progressOrigin!=null?progressOrigin:selected.get());sync();},maintenanceReturn?WorkspaceGlass.Kind.FLUTED:null);
             progress.update(b.getString("status",""),b.getString("detail",""),b.getInt("installPercent",-1),b.getLong("installEta",-1),b.getLong("installSampleTime",0),b.getString("installStage","preparing"),b.getLong("downloadBytes",-1),b.getLong("downloadTotal",-1));
         }else if(progress!=null){
             boolean returnMenu=progressOrigin!=null;
@@ -519,7 +519,7 @@ final class WorkspaceDesktop {
             dismissProgress();changed.run();
             WorkspaceStore.Session current=selected.get();
             if(returnMenu&&current!=null&&current.id.equals(origin.id)&&target(current).equals(t)){if(returnPrograms){
-                if(phase.equals("error")||phase.equals("missing"))WorkspaceDialogs.builder(activity).setTitle(tr("Операция не завершена","Operation incomplete")).setMessage(b.getString("status","")+"\n"+b.getString("detail","")).setPositiveButton(tr("Назад","Back"),(d,w)->{programs.openInstalled(origin,state.getBundle("programs"));poll();}).show();
+                if(phase.equals("error")||phase.equals("missing"))WorkspaceDialogs.builder(activity).glass(WorkspaceGlass.Kind.FLUTED).setTitle(tr("Операция не завершена","Operation incomplete")).setMessage(b.getString("status","")+"\n"+b.getString("detail","")).setPositiveButton(tr("Назад","Back"),(d,w)->{programs.openInstalled(origin,state.getBundle("programs"));poll();}).show();
                 else{activity.showToast(b.getString("status",""),false);programs.openInstalled(origin,state.getBundle("programs"));poll();}
             }else menu();}
             else if(!returnMenu&&(phase.equals("error")||phase.equals("missing")||phase.equals("cancelled")))WorkspaceDialogs.builder(activity).setTitle("X11").setMessage(b.getString("status","")+"\n"+b.getString("detail","")).setPositiveButton("OK",null).show();

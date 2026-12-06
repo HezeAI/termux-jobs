@@ -100,7 +100,7 @@ final class EnvironmentSetup implements AutoCloseable {
                 row.addView(more,new LinearLayout.LayoutParams(-2,-2));more.setOnClickListener(v->showInstallLog(choice));
                 TextView badge=WorkspaceDialogs.action(activity,"",0);badge.setTextSize(12);badge.setGravity(Gravity.CENTER);badge.setMinHeight(WorkspaceDialogs.dp(activity,44));badge.setPadding(gap,gap,gap,gap);badge.setTag("environment-install-"+choice.alias);
                 LinearLayout.LayoutParams badgeParams=new LinearLayout.LayoutParams(-2,-2);badgeParams.leftMargin=gap;row.addView(badge,badgeParams);badge.setOnClickListener(v->offerInstall(choice));
-                WorkspaceIconButton trash=new WorkspaceIconButton(activity);trash.setIcon(activity.getDrawable(com.termux.R.drawable.workspace_delete).mutate(),WorkspaceDialogs.dp(activity,20));trash.setTextColor(0xffff8888);trash.setFocusable(false);trash.setFocusableInTouchMode(false);trash.setContentDescription(t("Удалить ","Delete ")+choice.label);
+                WorkspaceIconButton trash=new WorkspaceIconButton(activity);trash.setTile(com.termux.R.drawable.workspace_delete,32);trash.setFocusable(false);trash.setFocusableInTouchMode(false);trash.setContentDescription(t("Удалить ","Delete ")+choice.label);
                 row.addView(trash,new LinearLayout.LayoutParams(gap*6,gap*6));
                 trash.setOnClickListener(v->{if(removal!=null)removal.accept(choice,()->{installations.remove(choice.alias);choices.clear();choices.addAll(inventory.get());notifyDataSetChanged();});});
                 card.addView(row);LinearLayout detail=new LinearLayout(activity);detail.setOrientation(LinearLayout.VERTICAL);detail.setTag("environment-progress-"+choice.alias);

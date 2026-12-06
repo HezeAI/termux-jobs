@@ -100,7 +100,14 @@ async function subagentHistory(rpc,parent,original){
 }
 function processTree(root){const all=new Map();for(const id of fs.readdirSync('/proc'))if(/^\d+$/.test(id))try{const raw=fs.readFileSync('/proc/'+id+'/stat','utf8'),f=raw.slice(raw.lastIndexOf(')')+2).split(' ');all.set(Number(id),{parent:Number(f[1]),start:f[19],state:f[0]});}catch{}const owned=new Map();if(!all.has(root))return owned;owned.set(root,all.get(root));let changed=true;while(changed){changed=false;for(const [id,v]of all)if(!owned.has(id)&&owned.has(v.parent)){owned.set(id,v);changed=true;}}return owned;}
 function sameProcess(id,start){try{const raw=fs.readFileSync('/proc/'+id+'/stat','utf8'),f=raw.slice(raw.lastIndexOf(')')+2).split(' ');return f[19]===start&&f[0]!=='Z';}catch{return false;}}
-async function terminateTree(p){if(!p||p.exitCode!==null||p.signalCode!==null)return;const members=processTree(p.pid);if(!members.has(p.pid))return;for(const [id,v]of [...members].reverse())if(sameProcess(id,v.start))try{process.kill(id,'SIGTERM');}catch{}for(let i=0;i<30&&[...members].some(([id,v])=>sameProcess(id,v.start));i++)await pause(50);for(const [id,v]of [...members].reverse())if(sameProcess(id,v.start))try{process.kill(id,'SIGKILL');}catch{}await Promise.race([new Promise(r=>p.exitCode!==null||p.signalCode!==null?r():p.once('exit',r)),pause(1000)]);}
+function nativeOrigin(p){try{const raw=fs.readFileSync('/proc/'+p.pid+'/stat','utf8'),f=raw.slice(raw.lastIndexOf(')')+2).split(' ');return Number(f[1])===process.pid&&/^\d+$/.test(f[19]||'')?{pid:p.pid,parent:process.pid,start:f[19]}:null;}catch{return null;}}
+async function terminateTree(p,origin){if(!p)return true;
+ const descendantsGone=()=>{for(const [id,v]of p._jobsStopMembers||[]){if(id===p.pid)continue;try{const raw=fs.readFileSync('/proc/'+id+'/stat','utf8'),f=raw.slice(raw.lastIndexOf(')')+2).split(' ');if(f[19]===v.start&&f[0]!=='Z')return false;}catch(e){if(e.code!=='ENOENT'&&e.code!=='ESRCH')return false;}}return true;};
+ if(p.exitCode!==null||p.signalCode!==null)return descendantsGone();if(!origin||origin.pid!==p.pid||origin.parent!==process.pid)return false;
+ const owned=()=>{try{const tree=processTree(p.pid),root=tree.get(p.pid);return root&&root.start===origin.start&&root.parent===origin.parent?tree:null;}catch{return null;}};
+ const members=owned();if(!members)return false;p._jobsStopMembers=members;
+ const send=signal=>{for(const [id,v]of [...members].reverse()){const current=owned(),now=current?.get(id);if(now&&now.start===v.start&&now.parent===v.parent&&sameProcess(id,v.start))try{process.kill(id,signal);}catch{}}};
+ send('SIGTERM');for(let i=0;i<30&&p.exitCode===null&&p.signalCode===null;i++)await pause(50);if(p.exitCode===null&&p.signalCode===null){send('SIGKILL');await Promise.race([new Promise(r=>p.once('exit',r)),pause(1000)]);}return (p.exitCode!==null||p.signalCode!==null)&&descendantsGone();}
 
 function contextOverrides(window,threshold){
  if(window===0&&threshold===0)return null;
@@ -115,7 +122,7 @@ class CodexChat {
   this.contextWindow=options.contextWindow??0;this.compactThreshold=options.compactThreshold??0;this.activeServiceTier=null;this.serviceTierSupported=false;
   this.requestClock=new RequestClock();this.contextUsage=null;this.contextStale=true;this.compaction=null;this.compactSupported=false;this.initialized=false;this.authRequired=false;this.loginId='';this.loginRequest=null;this.loginError=false;this.writeLogin=options.writeLogin||((value)=>process.stdout.write(value));
   this.mediaCache=new WeakMap();this.thread='';this.turn='';this.busy=false;this.ready=false;this.closed=false;this.setting=false;this.model='';this.effort='';this.turns=new Map();this.pending=new Map();this.formAdmissions=new Map();this.sent=new Map();this.receipts=new ReceiptStore(null,'X');this.full=new Map();this.subagentDetails=new Map();this.historyWindows=new Map();this.historyWindowChars=0;this.older='';this.failure='';this.native=null;this.historySupported=true;
-  this.rpc.onMessage=m=>this.event(m);this.rpc.onFailure=e=>{this.modelConnection={state:'unknown',turn:this.turn,reason:'Local Codex connection closed; model connection state is unknown.',details:''};this.disconnected=true;this.requestClock.stop();this.ready=false;this.busy=false;this.contextStale=true;if(this.compactRunning()){this.compaction.phase='unknown';this.compaction.error='Codex disconnected; compaction completion is unconfirmed.';this.saveContext();}this.clearRequests();const reason=e?.message==='Message too large'?' The native history or event exceeded the local size limit.':e?.message==='Connection timeout'?' The local connection timed out.':'';this.error('Codex disconnected.'+reason+' Restart this session with its chat history.');};
+  this.rpc.onMessage=m=>this.event(m);this.rpc.onFailure=e=>{this.modelConnection={state:'unknown',turn:this.turn,reason:'Local Codex connection closed; model connection state is unknown.',details:''};this.disconnected=true;this.requestClock.stop();this.ready=false;this.busy=false;this.contextStale=true;if(this.compactRunning()){this.compaction.phase='unknown';this.compaction.error='Codex disconnected; compaction completion is unconfirmed.';this.saveContext();}this.clearRequests();const reason=e?.message==='Message too large'?' The native history or event exceeded the local size limit.':e?.message==='Connection timeout'?' The local connection timed out.':'';this.error('The local Codex connection closed; the task state is unknown.'+reason+' Check the original session. Resume its saved chat only after that session has stopped.');};
  }
  compactRunning(){return ['starting','running','unknown'].includes(this.compaction?.phase);}
  contextFile(){return valid(this.thread)?path.join(this.root,this.thread+'.codex-context.json'):null;}
@@ -448,9 +455,9 @@ class CodexChat {
   if(this.authRequired)return this.login();
   if(this.terminalClosing)await this.terminalClosing;this.returnToChat=false;if(this.native)return {ok:true,terminalReady:true};if(this.busy||this.setting||this.pending.size)return {ok:true,terminalReady:false,terminalNotice:this.language==='ru'?'Codex выполняет запрос. Подтверждения и вопросы доступны в чате. Штатный терминал можно открыть после завершения.':'Codex is running a request. Answer questions and approvals in the chat. Open the native terminal after it finishes.'};
   if(!this.ready)return {ok:true,terminalReady:false,terminalNotice:this.failure||'Codex is starting.'};
-  const child=spawn('codex',['--remote','unix://'+this.endpoint,'resume',this.thread],{cwd:this.cwd,stdio:'inherit'});this.native=child;
+  const child=spawn('codex',['--remote','unix://'+this.endpoint,'resume',this.thread],{cwd:this.cwd,stdio:'inherit'});this.native=child;this.nativeIdentity=null;child.once('spawn',()=>{if(this.native===child)this.nativeIdentity=nativeOrigin(child);});
   child.once('error',()=>{if(this.native===child){this.native=null;this.error('Could not open the native Codex terminal.');}});
-  child.once('exit',()=>{if(this.native===child){this.native=null;if(!this.closed)this.history().catch(()=>{});}});return {ok:true,terminalReady:true};
+  child.once('exit',()=>{if(this.native===child&&!this.nativeStopping&&!child._jobsStopMembers){this.native=null;if(!this.closed)this.history().catch(()=>{});}});return {ok:true,terminalReady:true};
  }
  async closeTerminal(){
   if(this.authRequired){await this.cancelLogin();return {ok:true};}
@@ -459,7 +466,7 @@ class CodexChat {
   // A hidden TUI may own an active turn. Keep it until completion; never interrupt it on Back.
   if(this.busy||this.pending.size)return {ok:true,deferred:true};
   const child=this.native;if(!child){this.returnToChat=false;return {ok:true};}
-  this.terminalClosing=(async()=>{await terminateTree(child);if(this.native===child)this.native=null;this.returnToChat=false;return {ok:true};})().finally(()=>{this.terminalClosing=null;});
+  this.terminalClosing=(async()=>{this.nativeStopping=true;try{const stopped=await terminateTree(child,this.nativeIdentity);if(!stopped)return {ok:false,error:'STOP_UNCONFIRMED'};if(this.native===child)this.native=null;this.returnToChat=false;return {ok:true};}finally{this.nativeStopping=false;}})().finally(()=>{this.terminalClosing=null;});
   return this.terminalClosing;
  }
  async handle(q){
@@ -494,17 +501,20 @@ class CodexChat {
   if(q.op==='chat-detail'){this.groups();const body=this.full.get(q.message+':'+q.part);if(body===undefined||q.session!==this.thread||!Number.isInteger(q.offset)||q.offset<0||q.offset>body.length)return {ok:false,error:'NOT_FOUND'};return {ok:true,body:body.slice(q.offset,q.offset+30000),next:q.offset+30000<body.length?q.offset+30000:null};}
   return {ok:false,error:'UNSUPPORTED'};
  }
- async close(){this.closed=true;await this.cancelLogin();this.clearRequests();this.rpc.onMessage=null;this.rpc.onFailure=null;this.rpc.close();await terminateTree(this.native);}
+ async close(){this.closed=true;await this.cancelLogin();this.clearRequests();this.rpc.onMessage=null;this.rpc.onFailure=null;this.rpc.close();this.nativeStopping=true;try{return await terminateTree(this.native,this.nativeIdentity);}finally{this.nativeStopping=false;}}
 }
 async function run(){
  const [endpoint,access,chat,thread,cwd,confirmed,approval,language,window='0',threshold='0']=process.argv.slice(3);
  const contextWindow=Number(window),compactThreshold=Number(threshold);contextOverrides(contextWindow,compactThreshold);
  if(!endpoint||!path.isAbsolute(endpoint)||!['full','project','read'].includes(access)||!['new','id'].includes(chat)||!['never','on-request','untrusted'].includes(approval)||!path.isAbsolute(cwd))throw Error('Invalid Codex chat launch');
+ // Android may acquire the same gate to cancel a helper that has not started.
+ fs.writeFileSync(endpoint+'.v4-chat-start','L',{mode:0o600,flag:'wx'});
  const rpc=new Connection(endpoint,{largeHistory:true}),controller=new CodexChat(rpc,{endpoint,access,chat,thread,cwd,confirmed,approval,language,contextWindow,compactThreshold});const socket=endpoint+'.chat';
  const peers=new Set();const server=net.createServer(peer=>{peers.add(peer);peer.on('error',()=>{});peer.once('close',()=>peers.delete(peer));peer.setTimeout(15000,()=>peer.destroy());let buffer='',done=false;peer.setEncoding('utf8');peer.on('data',data=>{if(done)return;buffer+=data;if(Buffer.byteLength(buffer)>65536){done=true;peer.destroy();return;}if(!buffer.includes('\n'))return;done=true;let q;try{q=JSON.parse(buffer.slice(0,buffer.indexOf('\n')));}catch{peer.end('{"ok":false}\n');return;}Promise.resolve(controller.handle(q)).catch(()=>({ok:false,error:'CONTROL_FAILED'})).then(r=>{if(!peer.destroyed)peer.end(JSON.stringify(r)+'\n');});});});
- await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(socket,()=>{fs.chmodSync(socket,0o600);resolve();});});
- let closing=false;const close=async()=>{if(closing)return;closing=true;for(const peer of peers)peer.destroy();server.close();await controller.close();try{fs.unlinkSync(socket);}catch{}process.exit(0);};for(const s of ['SIGINT','SIGTERM','SIGHUP'])process.on(s,close);
+ try{await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(socket,()=>{fs.chmodSync(socket,0o600);resolve();});});}catch(e){if(await controller.close())try{fs.writeFileSync(endpoint+'.v4-chat-exited','x',{mode:0o600,flag:'wx'});}catch{}throw e;}
+ let closing=false;const close=async()=>{if(closing)return;closing=true;if(!await controller.close()){closing=false;return;}clearInterval(stopTimer);stopWatch?.close();for(const peer of peers)peer.destroy();await new Promise(resolve=>server.close(resolve));try{fs.unlinkSync(socket);}catch{}try{fs.writeFileSync(endpoint+'.v4-chat-exited','x',{mode:0o600,flag:'wx'});}catch{}process.exit(0);};for(const s of ['SIGINT','SIGTERM','SIGHUP'])process.on(s,close);
+ const checkStop=()=>{try{if(fs.statSync(endpoint+'.stop').isFile())close();}catch{}};let stopWatch;try{stopWatch=fs.watch(path.dirname(endpoint),{persistent:false},checkStop);stopWatch.on('error',()=>stopWatch.close());}catch{}const stopTimer=setInterval(checkStop,1000);stopTimer.unref();checkStop();
  controller.start().catch(e=>{controller.ready=false;controller.error(e.message);});
 }
 if(require.main===module)run().catch(e=>{process.stderr.write('Termux Jobs: '+text(e.message)+'\n');process.exit(1);});
-module.exports={CodexChat,valid,normalize,processTree,terminateTree,skillRead,subagentBody,subagentHistory};
+module.exports={CodexChat,valid,normalize,processTree,terminateTree,nativeOrigin,skillRead,subagentBody,subagentHistory};

@@ -50,6 +50,7 @@ final class WorkspaceDesktopPrograms {
         // Opening the menu is navigation, not a catalog scan.
         render();
     }
+    private WorkspaceDialogs.Builder builder(){return WorkspaceDialogs.builder(activity).glass(WorkspaceGlass.Kind.FLUTED);}
     private void show(boolean recommended){show(recommended,false);}
     private void openCatalog(){query="";offset=0;show(false,false,true);if(state.getBoolean("catalogReady",false))loadPage();else if(!busy())catalog();}
     private void show(boolean recommended,boolean installed){show(recommended,installed,false);}
@@ -58,7 +59,7 @@ final class WorkspaceDesktopPrograms {
         LinearLayout body=AgentStatusUi.body(activity);
         AgentStatusUi.info(body,tr("Окружение: ","Environment: ")+WorkspaceEnvironments.label(target()));
         message=AgentStatusUi.info(body,"");message.setTag("desktop-programs-status");
-        errorDetails=AgentStatusUi.row(body,tr("Подробнее","Details"),"programs-error-details",()->{LinearLayout content=AgentStatusUi.body(activity);AgentStatusUi.info(content,state.getString("detail",""));ScrollView scroll=AgentStatusUi.scroll(content);WorkspaceDialogs.builder(activity).setTitle(tr("Причина ошибки","Error details")).setView(scroll).setPositiveButton(tr("Назад","Back"),null).show();});errorDetails.setVisibility(View.GONE);
+        errorDetails=AgentStatusUi.row(body,tr("Подробнее","Details"),"programs-error-details",()->{LinearLayout content=AgentStatusUi.body(activity);AgentStatusUi.info(content,state.getString("detail",""));ScrollView scroll=AgentStatusUi.scroll(content);builder().setTitle(tr("Причина ошибки","Error details")).setView(scroll).setPositiveButton(tr("Назад","Back"),null).show();});errorDetails.setVisibility(View.GONE);
         if(!recommended&&!installedOnly&&!catalogView){
             Bundle pending=state.getBundle("resumePrograms");Set<String> ids=new LinkedHashSet<>();
             if(busy()&&state.getString("action","").equals("install"))ids.add(state.getString("program",""));
@@ -94,11 +95,11 @@ final class WorkspaceDesktopPrograms {
             pageLabel=new TextView(activity);pageLabel.setTextColor(WorkspaceDialogs.MUTED);pageLabel.setGravity(Gravity.CENTER);pages.addView(pageLabel,new LinearLayout.LayoutParams(0,-2,1));
             next=arrow(true);next.setContentDescription(tr("Следующие программы","Next programs"));next.setOnClickListener(v->{offset+=30;loadPage();});pages.addView(next,new LinearLayout.LayoutParams(dp(48),dp(48)));body.addView(pages);
         }
-        dialog=WorkspaceDialogs.builder(activity).setTitle(recommended?tr("Рекомендуемые","Recommended"):installedOnly?tr("Установленные программы","Installed programs"):catalogView?tr("Поиск и установка программ","Search and install programs"):tr("Программы рабочего стола","Desktop programs")).setView(recommended?AgentStatusUi.scroll(body):body).setNegativeButton(tr("Назад","Back"),(d,w)->{if(this.recommended||this.installedOnly||this.catalogView){query="";offset=0;show(false);}else{close();back.run();}}).create();dialog.show();render();
+        dialog=builder().setTitle(recommended?tr("Рекомендуемые","Recommended"):installedOnly?tr("Установленные программы","Installed programs"):catalogView?tr("Поиск и установка программ","Search and install programs"):tr("Программы рабочего стола","Desktop programs")).setView(recommended?AgentStatusUi.scroll(body):body).setNegativeButton(tr("Назад","Back"),(d,w)->{if(this.recommended||this.installedOnly||this.catalogView){query="";offset=0;show(false);}else{close();back.run();}}).create();dialog.show();render();
     }
     private ImageButton arrow(boolean forward){
-        ImageButton button=new ImageButton(activity);button.setImageResource(R.drawable.workspace_next);button.setRotation(forward?0:180);
-        button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);button.setPadding(dp(12),dp(12),dp(12),dp(12));button.setBackground(WorkspaceDialogs.background(activity,false));
+        ImageButton button=new ImageButton(activity);button.setImageDrawable(WorkspaceIconButton.menuGlyph(activity,R.drawable.workspace_next,22));button.setRotation(forward?0:180);
+        button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);button.setPadding(dp(8),dp(8),dp(8),dp(8));button.setBackground(WorkspaceDialogs.background(activity,false));
         button.setTag(forward?"desktop-program-next":"desktop-program-previous");return button;
     }
     private void available(View button,boolean enabled){button.setEnabled(enabled);button.setAlpha(enabled?1f:.45f);}
@@ -113,7 +114,7 @@ final class WorkspaceDesktopPrograms {
         String cardId=tag.startsWith("desktop-program-")?tag.substring(16):"pkg:"+tag.substring(16);
         String pkg=cardId.startsWith("pkg:")?cardId.substring(4):DesktopPrograms.mainPackage(cardId,target());
         if(!pkg.isEmpty()){
-            ImageButton trash=new ImageButton(activity);trash.setImageResource(R.drawable.workspace_delete);trash.setScaleType(ImageView.ScaleType.CENTER_INSIDE);trash.setPadding(dp(10),dp(10),dp(10),dp(10));trash.setBackground(WorkspaceDialogs.background(activity,false));trash.setTag("desktop-remove-"+pkg);trash.setContentDescription(tr("Удалить ","Remove ")+pkg);trash.setVisibility(View.GONE);trash.setOnClickListener(v->confirmRemove(pkg,pkg));trashButtons.put(button,trash);statusRow.addView(trash,new LinearLayout.LayoutParams(dp(44),dp(44)));
+            ImageButton trash=new ImageButton(activity);trash.setImageDrawable(WorkspaceIconButton.menuGlyph(activity,R.drawable.workspace_delete,22));trash.setScaleType(ImageView.ScaleType.CENTER_INSIDE);trash.setPadding(dp(6),dp(6),dp(6),dp(6));trash.setBackground(WorkspaceDialogs.background(activity,false));trash.setTag("desktop-remove-"+pkg);trash.setContentDescription(tr("Удалить ","Remove ")+pkg);trash.setVisibility(View.GONE);trash.setOnClickListener(v->confirmRemove(pkg,pkg));trashButtons.put(button,trash);statusRow.addView(trash,new LinearLayout.LayoutParams(dp(44),dp(44)));
         }
         if(DesktopPrograms.supportsFirefox(target())&&(tag.equals("desktop-program-browser")||tag.equals("desktop-package-firefox"))){
             LinearLayout actions=new LinearLayout(activity);actions.setOrientation(LinearLayout.VERTICAL);actions.setGravity(Gravity.CENTER_HORIZONTAL);actions.addView(statusRow,new LinearLayout.LayoutParams(-1,-2));
@@ -141,7 +142,7 @@ final class WorkspaceDesktopPrograms {
     }
     private void confirmRemove(String pkg,String name){
         if(busy()||!DesktopPrograms.removable(pkg))return;
-        AlertDialog confirm=WorkspaceDialogs.builder(activity).setTitle(tr("Удалить ","Remove ")+name+"?")
+        AlertDialog confirm=builder().setTitle(tr("Удалить ","Remove ")+name+"?")
             .setMessage(tr("Окружение: ","Environment: ")+WorkspaceEnvironments.label(target())+"\n"+pkg+(target().equals("termux")&&pkg.equals("evince")?tr("\nСправка evince-help также будет удалена, если установлена.","\nThe evince-help documentation will also be removed if installed."):target().equals("opensuse")&&pkg.equals("evince")?tr("\nPDF-модуль evince-plugin-pdfdocument также будет удалён, если установлен.","\nThe evince-plugin-pdfdocument PDF module will also be removed if installed."):"")+"\n\n"+(pkg.equals("termux-jobs-gpu-test")?tr("Будут удалены Jobs GPU Test и его ярлыки. Отчёты и общие зависимости сохранятся. Перед удалением закройте тест.","Jobs GPU Test and its shortcuts will be removed. Reports and shared dependencies are retained. Close the test first."):tr("Будет удалён пакет программы. Общие зависимости, настройки и ваши документы сохранятся. Если пакет нужен другим программам, удаление будет отклонено. Перед удалением закройте эту программу.","The application package will be removed. Shared dependencies, settings and your documents are retained. Removal is refused if other packages require it. Close the application first.")))
             .setNegativeButton(tr("Назад","Back"),null).setPositiveButton(tr("Удалить","Remove"),(d,w)->{installName=name;start("removing","programs-remove","pkg:"+pkg);}).create();confirm.setCanceledOnTouchOutside(false);confirm.show();
     }
@@ -153,7 +154,7 @@ final class WorkspaceDesktopPrograms {
     private String archNotice(){return (target().equals("archlinux")||target().equals("manjaro"))?tr("\nArch Linux / Manjaro: будут также обновлены пакеты этого окружения (pacman -Syu).","\nArch Linux / Manjaro: this environment’s packages will also be upgraded (pacman -Syu). "):"";}
     private void confirmSetup(){
         if(busy())return;
-        WorkspaceDialogs.builder(activity).setTitle(tr("Подготовить и обновить каталог?","Prepare and refresh catalog?"))
+        builder().setTitle(tr("Подготовить и обновить каталог?","Prepare and refresh catalog?"))
             .setMessage((nativeCatalog()?tr("Будут обновлены списки пакетов выбранного окружения. Каталог содержит программы и библиотеки; установка выбирается отдельно.","Refresh the selected environment package lists. The catalog includes applications and libraries; installation is separate."):tr("При необходимости в выбранное окружение будут установлены AppStream и привязки Python для AppStream и APT. Уже подготовленные компоненты переустанавливаться не будут. Затем обновятся метаданные программ из её репозиториев. Нужны интернет и свободное место. Это не устанавливает сами программы каталога.","Missing AppStream, Python and APT bindings will be installed in the selected environment. Existing components are retained, then repository application metadata is refreshed. Internet and free storage are required. Catalog applications themselves will not be installed."))+archNotice())
             .setNegativeButton(tr("Назад","Back"),null).setPositiveButton(tr("Продолжить","Continue"),(d,w)->{installName=DesktopPrograms.title("catalog-tools",ru());start("installing","programs-catalog-install","catalog-tools");}).show();
     }
@@ -161,7 +162,7 @@ final class WorkspaceDesktopPrograms {
     private void confirm(String id,String name,String description){
         if(busy()||items.getBoolean(id,false))return;
         if(canResume(id)){installName=name;start("installing","programs-install",id);return;}
-        AlertDialog confirm=WorkspaceDialogs.builder(activity).setTitle(tr("Установить ","Install ")+name+"?")
+        AlertDialog confirm=builder().setTitle(tr("Установить ","Install ")+name+"?")
             .setMessage(description+"\n\n"+tr("Окружение: ","Environment: ")+WorkspaceEnvironments.label(target())+".\n"+tr("Потребуются интернет и место для программы и её зависимостей. После отмены может понадобиться восстановление пакетов.","Internet and storage for the program and dependencies are required. Cancelling may require package repair.")+archNotice())
             .setNegativeButton(tr("Назад","Back"),null).setPositiveButton(tr("Установить","Install"),(d,w)->{installName=name;start("installing","programs-install",id);}).create();confirm.setCanceledOnTouchOutside(false);confirm.show();
     }
@@ -223,7 +224,7 @@ final class WorkspaceDesktopPrograms {
         for(TextView button:new ArrayList<>(inline.keySet()))updateCard(button);
         boolean inlineInstall=state.getString("action","").equals("install");
         if((phase.equals("installing")||phase.equals("removing")||phase.equals("cancelling"))&&!inlineInstall){
-            if(progress==null)progress=new DesktopInstallUi(activity,phase.equals("removing")?tr("Удаление программы","Removing program"):tr("Установка программы","Installing program"),()->request.accept("programs-cancel",""));
+            if(progress==null)progress=new DesktopInstallUi(activity,phase.equals("removing")?tr("Удаление программы","Removing program"):tr("Установка программы","Installing program"),()->request.accept("programs-cancel",""),WorkspaceGlass.Kind.FLUTED);
             String id=state.getString("program","");String title=installName.isEmpty()?(id.startsWith("pkg:")?id.substring(4):DesktopPrograms.title(id.isEmpty()?"catalog-tools":id,ru())):installName;
             progress.update(phase.equals("cancelling")?tr("Отмена…","Cancelling…"):(phase.equals("removing")?tr("Удаление: ","Removing: "):tr("Установка: ","Installing: "))+title,state.getString("detail",""),state.getInt("percent",-1),state.getLong("eta",-1),state.getLong("sampleTime",0),state.getString("stage","preparing"),state.getLong("downloadBytes",-1),state.getLong("downloadTotal",-1));
         }else if(progress!=null){progress.close();progress=null;}

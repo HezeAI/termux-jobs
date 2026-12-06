@@ -53,6 +53,8 @@ public final class WorkspaceStore {
         public boolean sshKeepOpen = true;
         public String sshAuth = "auto", sshIdentity = "", sshEncryptedPassword = "";
         public String codexEnvironment = "ubuntu", codexAccess = "full", codexChat = "new", codexThread = "", codexThreadName = "", codexSocketId = UUID.randomUUID().toString();
+        public boolean codexRunV4, codexChatV4;
+        public boolean agentStopV1;
         public String codexSourceDirectory = "";
         public String codexSpeed = "normal";
         public long codexContextWindow, codexCompactThreshold;
@@ -176,8 +178,8 @@ public final class WorkspaceStore {
             .put("chatScale",s.chatScale)
             .put("directory", s.directory).put("prootAlias",s.prootAlias).put("prootIsolated",s.prootIsolated).put("prootStartup",s.prootAlias.isEmpty()?JSONObject.NULL:new JSONArray(Arrays.asList(s.startup,s.startup2,s.startup3))).put("startup", s.prootAlias.isEmpty()?s.startup:WorkspaceEnvironments.OLD_READER_GUARD).put("startup2", s.prootAlias.isEmpty()?s.startup2:"").put("startup3", s.prootAlias.isEmpty()?s.startup3:"").put("sshAuth", s.sshAuth).put("sshIdentity", s.sshIdentity).put("sshEncryptedPassword", s.sshEncryptedPassword).put("sshHost", s.sshHost).put("sshUser", s.sshUser).put("sshPort", s.sshPort).put("sshKeepOpen", s.sshKeepOpen).put("environment", s.environment).put("handle", s.handle)
             .put("codexUntrustedApproval",s.codexUntrustedApproval).put("codexConfirmActions",s.codexConfirmActions==null?JSONObject.NULL:s.codexConfirmActions).put("aiProjectOnly",s.aiProjectOnly)
-            .put("codexEnvironment", s.codexEnvironment).put("codexAccess", s.codexAccess).put("codexChat", s.codexChat).put("codexThread", s.codexThread).put("codexThreadName", s.codexThreadName).put("codexSocketId", s.codexSocketId).put("codexSourceDirectory",s.codexSourceDirectory).put("codexBindingBlockedRun",s.codexBindingBlockedRun)
-            .put("codexSpeed",s.codexSpeed).put("codexContextWindow",s.codexContextWindow).put("codexCompactThreshold",s.codexCompactThreshold)
+            .put("codexEnvironment", s.codexEnvironment).put("codexAccess", s.codexAccess).put("codexChat", s.codexChat).put("codexThread", s.codexThread).put("codexThreadName", s.codexThreadName).put("codexSocketId", s.codexSocketId).put("codexRunV4",s.codexRunV4).put("codexChatV4",s.codexChatV4).put("codexSourceDirectory",s.codexSourceDirectory).put("codexBindingBlockedRun",s.codexBindingBlockedRun)
+            .put("agentStopV1",s.agentStopV1).put("codexSpeed",s.codexSpeed).put("codexContextWindow",s.codexContextWindow).put("codexCompactThreshold",s.codexCompactThreshold)
             .put("aiAgent",s.aiAgent).put("aiConnection",s.aiConnection).put("aiSocketId",s.aiSocketId).put("aiModel",s.aiModel).put("aiVariant",s.aiVariant).put("aiMode",s.aiMode).put("aiAccess",s.aiAccess).put("aiChat",s.aiChat).put("aiThread",s.aiThread).put("aiSavedThread",s.aiSavedThread)
             .put("claudeEffort",s.claudeEffort).put("claudeAgent",s.claudeAgent).put("claudeModel",s.claudeModel).put("claudeMode",s.claudeMode).put("claudeOrdinaryMode",s.claudeOrdinaryMode).put("claudeChat",s.claudeChat).put("claudeThread",s.claudeThread).put("claudeSocketId",s.claudeSocketId)
             .put("keepHistory",s.keepHistory)
@@ -263,6 +265,9 @@ public final class WorkspaceStore {
             s.codexEnvironment = o.optString("codexEnvironment", "ubuntu"); if(!AgentEnvironments.ubuntu(s.codexEnvironment)&&!s.codexEnvironment.equals("termux"))throw new JSONException("Invalid agent environment"); s.codexAccess = o.optString("codexAccess", "full");
             s.codexBindingBlockedRun=o.optString("codexBindingBlockedRun", "");
             s.codexChat = o.optString("codexChat", "new"); s.codexThread = o.optString("codexThread", ""); s.codexThreadName = o.optString("codexThreadName", ""); s.codexSocketId = validId(o.optString("codexSocketId", s.codexSocketId));
+            if(o.has("codexRunV4")&&!(o.get("codexRunV4") instanceof Boolean))throw new JSONException("Invalid Codex run version");s.codexRunV4=o.optBoolean("codexRunV4",false);
+            if(o.has("codexChatV4")&&!(o.get("codexChatV4") instanceof Boolean))throw new JSONException("Invalid Codex chat version");s.codexChatV4=o.optBoolean("codexChatV4",s.codexRunV4);
+            if(o.has("agentStopV1")&&!(o.get("agentStopV1") instanceof Boolean))throw new JSONException("Invalid agent stop version");s.agentStopV1=o.optBoolean("agentStopV1",false);
             if (s.environment.equals("codex") && (version < 8 || !(AgentEnvironments.ubuntu(s.codexEnvironment) || s.codexEnvironment.equals("termux"))
                 || !(s.codexAccess.equals("full") || s.codexAccess.equals("project") || s.codexAccess.equals("read"))
                 || !(s.codexChat.equals("new") || s.codexChat.equals("last") || s.codexChat.equals("choose") || (s.codexChat.equals("id") && CodexSessionShell.validThread(s.codexThread))))) throw new JSONException("Invalid Codex profile");

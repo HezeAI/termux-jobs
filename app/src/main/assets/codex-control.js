@@ -101,9 +101,13 @@ async function statusWorker(path, preferred) {
   let stage='initialize';
   const connection=new Connection(path);
   let disconnected=false;
+  const rawOwner=process.env.JOBS_CODEX_STATUS_OWNER||'';
+  const owner=/^[1-9]\d*$/.test(rawOwner)?Number(rawOwner):0;
+  const active=()=>!disconnected&&(!owner||process.ppid===owner)&&!fs.existsSync(path+'.stop');
   connection.onFailure=()=>{disconnected=true;};
   try {
     await connection.initialize();
+    if(!active())throw new Error('Status owner unavailable');
     const models=[];
     let cursor;
     try {
@@ -115,9 +119,9 @@ async function statusWorker(path, preferred) {
             supportedReasoningEfforts:(item.supportedReasoningEfforts || []).map(option=>({reasoningEffort:option.reasoningEffort,description:String(option.description || '').slice(0,180)}))});
         }
         cursor=page?.nextCursor;
-      } while(cursor && models.length<100);
+      } while(cursor && models.length<100 && active());
     } catch(unavailable) { /* Status and limits remain useful without a catalog. */ }
-    while(!disconnected) {
+    while(active()) {
       const value={thread:'',model:'',effort:'',state:'',error:'',limits:{},planType:'',accountType:'',models};
       stage='account/rateLimits/read';
       try {
@@ -145,7 +149,7 @@ async function statusWorker(path, preferred) {
       }
       writeStatus(path,value);
       // Poll every 30 seconds; a private marker requests an earlier refresh.
-      for(let i=0;i<120 && !disconnected;i++) {
+      for(let i=0;i<120 && active();i++) {
         await new Promise(resolve=>setTimeout(resolve,250));
         try {fs.unlinkSync(path+'.refresh');break;}catch(missing) {if(missing.code!=='ENOENT')throw missing;}
       }

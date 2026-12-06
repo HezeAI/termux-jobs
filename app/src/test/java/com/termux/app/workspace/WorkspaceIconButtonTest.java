@@ -29,6 +29,23 @@ public class WorkspaceIconButtonTest {
     @Test public void changingButtonColorAlsoTintsItsIcon() {
         WorkspaceIconButton button=new WorkspaceIconButton(RuntimeEnvironment.application);Recording icon=new Recording();button.setIcon(icon,22);button.setTextColor(Color.GREEN);assertEquals(Color.GREEN,icon.tint);
     }
+    @Test public void framedIconsKeepOneButtonBackground() throws Exception {
+        android.content.Context context = RuntimeEnvironment.application;
+        WorkspaceIconButton button = new WorkspaceIconButton(context);
+        Drawable background = WorkspaceDialogs.background(context, false);
+        button.setBackground(background);
+        int resource = com.termux.R.drawable.workspace_server_refresh;
+        java.lang.reflect.Field field = WorkspaceIconButton.class.getDeclaredField("icon");
+        field.setAccessible(true);
+        button.setTile(resource, 22);
+        assertTrue(field.get(button) instanceof android.graphics.drawable.LayerDrawable);
+        button.setGlyph(resource, 22);
+        Drawable glyph = (Drawable) field.get(button);
+        assertFalse(glyph instanceof android.graphics.drawable.LayerDrawable);
+        assertSame(background, button.getBackground());
+        button.setGlyph(resource, 22);
+        assertSame(glyph, field.get(button));
+    }
     @Test public void activeFileFilterHasSelectionBackgroundAndAccessibleLabel() {
         android.content.Context context=RuntimeEnvironment.application;
         android.content.res.Resources prior=WorkspaceText.resources;String choice=WorkspaceLanguage.choice(context);
